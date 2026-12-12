@@ -94,7 +94,7 @@ jobs:
           cmake --build build --config Release
 
       - name: Publish with dytes
-        uses: dytescn/dytes@v0.2.35
+        uses: dytescn/dytes@v0.3.1
         with:
           command: publish
         env:
