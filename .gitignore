@@ -59,3 +59,9 @@ datasets
 
 # 运行时安装的依赖库（由 dytes 安装）
 /libary/
+
+# 本地 issue 记录（不入库）
+/issues/
+
+# Reasonix 本地会话运行时（不入库）
+.reasonix/
