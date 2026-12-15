@@ -107,23 +107,24 @@ fn post_message_round_contains_all_phases() {
     let list = detail["data"]["messages"]["list"]
         .as_array()
         .expect("messages.list 应为数组");
-    let round = list
-        .iter()
-        .find(|row| row.get("user").is_some())
-        .expect("应写入轮次记录");
-    assert_eq!(round["user"]["content"], "round 阶段测试");
+    // 展示列表只包含 user 与 assistant；轮次内部数据与阶段消息不返回。
+    assert_eq!(list.len(), 2, "列表应只包含 user 与 assistant");
+    assert_eq!(list[0]["role"], "user");
+    assert_eq!(list[0]["content"], "round 阶段测试");
+    assert_eq!(list[1]["role"], "assistant");
     assert!(
-        round["sys"]["content"].is_string(),
-        "轮次记录应包含 sys 内容"
+        list[1]["content"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
+        "assistant 消息应包含最终回答"
     );
-    // 列表接口不返回可能很大的 content。
-    assert!(round.get("content").is_none(), "列表应隐藏 content");
-
-    // 阶段内容同时以独立消息写入。
+    assert!(
+        list.iter()
+            .all(|row| row.get("user").is_none() && row.get("sys").is_none()),
+        "列表不应返回轮次内部数据"
+    );
     for phase in ["think", "plugins", "reply"] {
         assert!(
-            list.iter().any(|row| row["role"] == phase),
-            "应写入 {phase} 消息"
+            !list.iter().any(|row| row["role"] == phase),
+            "{phase} 阶段消息不应展示"
         );
     }
 

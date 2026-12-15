@@ -209,6 +209,49 @@ fn query_all_messages(uuid: &str) -> Result<Vec<Value>> {
     Ok(all)
 }
 
+/// 把存储文档转换为展示用聊天消息（保持原文档的 `seq` / `_id`，便于分页游标不变）：
+/// - 轮次记录（含 `user` 字段、无 `role`）→ `role = "user"`，正文为 `user.content`；
+/// - 普通 `user` / `assistant` 消息 → 保留正文文本；
+/// - 阶段消息（`think` / `plugins` / `reply`）与无法识别的记录 → 不展示（返回 None）。
+fn to_display_message(mut doc: Value) -> Option<Value> {
+    let role = doc
+        .get("role")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    match role.as_deref() {
+        Some("user") | Some("assistant") => {
+            let text = match doc.get("content") {
+                Some(Value::String(text)) => text.clone(),
+                Some(other) => other.to_string(),
+                None => String::new(),
+            };
+            if let Some(obj) = doc.as_object_mut() {
+                obj.insert("content".to_string(), Value::String(text));
+                obj.insert("content_html".to_string(), Value::String(String::new()));
+            }
+            Some(doc)
+        }
+        // 过程阶段（思考 / 插件 / 回复）与其它未知角色不进入聊天消息列表。
+        Some(_) => None,
+        None => {
+            let user_content = doc
+                .get("user")
+                .and_then(|user| user.get("content"))
+                .and_then(Value::as_str)
+                .map(str::to_string)?;
+            if let Some(obj) = doc.as_object_mut() {
+                obj.insert("role".to_string(), Value::String("user".to_string()));
+                obj.insert("content".to_string(), Value::String(user_content));
+                obj.insert("content_html".to_string(), Value::String(String::new()));
+                // 列表不返回轮次内部的流程数据（sys 最终回答由随后的 assistant 消息提供）。
+                obj.remove("user");
+                obj.remove("sys");
+            }
+            Some(doc)
+        }
+    }
+}
+
 /// 读取某对话的 user / assistant 上下文（按 seq 升序）。
 ///
 /// 普通 `user` / `assistant` 消息原样返回；轮次记录从 `user` / `sys` 字段
@@ -216,11 +259,30 @@ fn query_all_messages(uuid: &str) -> Result<Vec<Value>> {
 pub fn message_history(uuid: &str) -> Result<Vec<Value>> {
     let all = query_all_messages(uuid)?;
     let mut history = Vec::new();
+    // 轮次记录已输出 sys 最终回答时，紧随其后且内容相同的 assistant 消息不重复入上下文。
+    let mut pending_sys: Option<String> = None;
     for message in all {
         match message.get("role").and_then(Value::as_str) {
             // 兼容早期单独写入的 user / assistant 消息。
-            Some("user") | Some("assistant") => history.push(message),
-            _ => {
+            Some("user") => {
+                pending_sys = None;
+                history.push(message);
+            }
+            Some("assistant") => {
+                let content = message
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let duplicate = pending_sys.as_deref() == Some(content);
+                pending_sys = None;
+                if !duplicate {
+                    history.push(message);
+                }
+            }
+            // 阶段消息（think / plugins / reply 等）不进入上下文，也不打断轮次的 pending_sys。
+            Some(_) => {}
+            None => {
+                pending_sys = None;
                 if let Some(content) = message
                     .get("user")
                     .and_then(|user| user.get("content"))
@@ -234,6 +296,7 @@ pub fn message_history(uuid: &str) -> Result<Vec<Value>> {
                     .and_then(Value::as_str)
                 {
                     history.push(json!({ "role": "assistant", "content": content }));
+                    pending_sys = Some(content.to_string());
                 }
             }
         }
@@ -257,7 +320,11 @@ pub fn list_messages(
         bail!("非法 uuid: {}", uuid);
     }
     let limit = limit.unwrap_or(DEFAULT_MSG_LIMIT).clamp(1, MAX_MSG_LIMIT);
-    let all = query_all_messages(uuid)?;
+    // 仅展示对话消息（user / assistant）；轮次记录还原为 user，阶段消息不展示。
+    let all: Vec<Value> = query_all_messages(uuid)?
+        .into_iter()
+        .filter_map(to_display_message)
+        .collect();
 
     let seq_of = |m: &Value| as_i64(m.get("seq"), 0);
     let has_more_before;
@@ -281,17 +348,7 @@ pub fn list_messages(
         all[start..].to_vec()
     };
 
-    let mut list: Vec<Value> = selected
-        .into_iter()
-        .map(|mut row| {
-            if let Some(obj) = row.as_object_mut() {
-                // 列表不返回正文：轮次记录 / 阶段消息的 JSON 可能非常大。
-                obj.remove("content");
-                obj.insert("content_html".to_string(), Value::String(String::new()));
-            }
-            normalize_message(row)
-        })
-        .collect();
+    let mut list: Vec<Value> = selected.into_iter().map(normalize_message).collect();
     list.sort_by_key(|m| as_i64(m.get("id"), 0));
 
     let first_id = list

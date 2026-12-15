@@ -44,33 +44,35 @@ fn round_and_phase_messages_complete_flow() {
         .expect("写 plugins 失败");
     message::append_phase(&uuid, "reply", json!({ "status": "ok" })).expect("写 reply 失败");
 
-    // 列表：轮次记录 + think / plugins / reply，共 4 条。
+    // 展示列表：轮次记录还原为 user，阶段消息（think / plugins / reply）不展示。
     let list = message::list_messages(&uuid, None, None, Some(20)).expect("读取消息失败");
     let rows = list["list"].as_array().expect("list 应为数组");
-    assert_eq!(rows.len(), 4);
-    assert_eq!(list["last_id"], 4);
-
-    // 列表隐藏 content。
+    assert_eq!(rows.len(), 1);
+    assert_eq!(list["last_id"], 1);
+    assert_eq!(rows[0]["role"], "user");
+    assert_eq!(rows[0]["content"], user);
+    assert_eq!(rows[0]["content_html"], "");
     assert!(
-        rows.iter().all(|row| row.get("content").is_none()),
-        "列表应隐藏 content"
+        rows.iter().all(|row| row.get("user").is_none() && row.get("sys").is_none()),
+        "列表不应返回轮次内部数据"
     );
-
-    // 轮次记录包含 user / sys。
-    let round_row = rows
-        .iter()
-        .find(|row| row.get("user").is_some())
-        .expect("应有轮次记录");
-    assert_eq!(round_row["user"]["content"], user);
-    assert_eq!(round_row["sys"]["content"], sys);
-
-    // 三个阶段的独立消息。
     for phase in ["think", "plugins", "reply"] {
         assert!(
-            rows.iter().any(|row| row["role"] == phase),
-            "应有 {phase} 阶段消息"
+            !rows.iter().any(|row| row["role"] == phase),
+            "{phase} 阶段消息不应出现在列表"
         );
     }
+
+    // 追加最终回答后，列表按 user → assistant 展示。
+    dialogue::append_assistant(&uuid, sys).expect("写 assistant 失败");
+    let list = message::list_messages(&uuid, None, None, Some(20)).expect("读取消息失败");
+    let rows = list["list"].as_array().expect("list 应为数组");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["role"], "user");
+    assert_eq!(rows[0]["content"], user);
+    assert_eq!(rows[1]["role"], "assistant");
+    assert_eq!(rows[1]["content"], sys);
+    assert_eq!(list["last_id"], 5);
 
     // 上下文只还原 user / assistant。
     let history = message::message_history(&uuid).expect("读取上下文失败");

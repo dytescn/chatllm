@@ -42,23 +42,24 @@ fn get_dialogue_after_post_message_returns_conversation() {
     assert_eq!(res["code"], 200);
 
     let list = res["data"]["messages"]["list"].as_array().unwrap();
-    assert!(list.len() >= 2, "应包含轮次记录与 assistant 消息");
+    // 展示列表只含 user 与 assistant：轮次记录还原为 user，阶段消息不展示。
+    assert_eq!(list.len(), 2, "应只包含 user 与 assistant 两条展示消息");
+    assert_eq!(list[0]["role"], "user");
+    assert_eq!(list[0]["content"], prompt);
+    assert_eq!(list[1]["role"], "assistant");
     assert!(
-        list.iter().any(|row| row.get("user").is_some()),
-        "轮次记录应包含 user 内容"
+        list[1]["content"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
+        "assistant 消息应包含最终回答文本"
     );
     assert!(
-        list.iter().any(|row| row.get("sys").is_some()),
-        "轮次记录应包含 sys 内容"
-    );
-    assert!(
-        list.iter().any(|row| row["role"] == "assistant"),
-        "应包含 assistant 消息"
+        list.iter()
+            .all(|row| row.get("user").is_none() && row.get("sys").is_none()),
+        "列表不应返回轮次内部数据"
     );
     for phase in ["think", "plugins", "reply"] {
         assert!(
-            list.iter().any(|row| row["role"] == phase),
-            "应包含 {phase} 阶段消息"
+            !list.iter().any(|row| row["role"] == phase),
+            "{phase} 阶段消息不应展示"
         );
     }
 
