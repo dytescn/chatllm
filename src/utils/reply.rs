@@ -296,11 +296,22 @@ fn ensure_dialogue(plugins_uid: Option<&str>, plugin_name: Option<&str>) -> Opti
     dialogue::create_dialogue_with(None, title, 2, system.as_deref()).ok()
 }
 
+/// 无可用插件 / 无命中时的引导文案（chat_ui 识别此前缀并展示「前往插件市场」按钮）。
+pub const PLUGIN_GUIDE_TEXT: &str =
+    "未找到可以处理该请求的插件。请前往插件市场搜索并安装相关插件后再试。";
+
 fn fallback(result: Option<&str>, input: &str) -> String {
     let text = result
         .filter(|text| !text.trim().is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| format!("我收到你的信息了：{input}"));
+        .unwrap_or_else(|| {
+            let preview: String = input.trim().chars().take(80).collect();
+            if preview.is_empty() {
+                PLUGIN_GUIDE_TEXT.to_string()
+            } else {
+                format!("{PLUGIN_GUIDE_TEXT}\n（你的输入：{preview}）")
+            }
+        });
     println!("[reply] fallback: {:?}", text);
     text
 }

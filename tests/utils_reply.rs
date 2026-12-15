@@ -19,7 +19,10 @@ fn from_contents_joins_and_falls_back() {
     assert_eq!(reply.content, "a\n\nb");
 
     let empty = from_contents(&[], "input");
-    assert_eq!(empty.content, "我收到你的信息了：input");
+    assert_eq!(
+        empty.content,
+        "未找到可以处理该请求的插件。请前往插件市场搜索并安装相关插件后再试。\n（你的输入：input）"
+    );
 }
 
 #[test]
@@ -40,7 +43,10 @@ fn from_think_uses_result() {
 #[test]
 fn from_think_falls_back_to_input() {
     let reply = from_think(None, "输入");
-    assert_eq!(reply.content, "我收到你的信息了：输入");
+    assert_eq!(
+        reply.content,
+        "未找到可以处理该请求的插件。请前往插件市场搜索并安装相关插件后再试。\n（你的输入：输入）"
+    );
 }
 
 #[test]
@@ -54,7 +60,10 @@ fn from_result_uses_plugin_output() {
 #[test]
 fn from_result_falls_back_to_input() {
     let reply = from_result(None, "输入");
-    assert_eq!(reply.content, "我收到你的信息了：输入");
+    assert_eq!(
+        reply.content,
+        "未找到可以处理该请求的插件。请前往插件市场搜索并安装相关插件后再试。\n（你的输入：输入）"
+    );
 }
 
 #[test]
