@@ -119,7 +119,7 @@ pub struct RoundRef {
 ///
 /// `user` 为本轮用户输入，`content` 为初始阶段内容（通常是 `think`）；
 /// 后续阶段与 `sys` 内容用 [`update_round`] 补齐。
-pub fn start_round(uuid: &str, user: &str, content: Value) -> Result<RoundRef> {
+pub fn start_round(uuid: &str, user: &str, files: &[Value], content: Value) -> Result<RoundRef> {
     println!("[message] start_round: uuid={}", uuid);
     if !is_valid_uuid(uuid) {
         bail!("非法 uuid: {}", uuid);
@@ -145,7 +145,7 @@ pub fn start_round(uuid: &str, user: &str, content: Value) -> Result<RoundRef> {
         "_id": message_id,
         "dialogue_id": uuid,
         "seq": seq,
-        "user": { "content": user },
+        "user": { "content": user, "files": files },
         "content": content,
         "status": "ok",
         "created_at": now,
@@ -239,10 +239,16 @@ fn to_display_message(mut doc: Value) -> Option<Value> {
                 .and_then(|user| user.get("content"))
                 .and_then(Value::as_str)
                 .map(str::to_string)?;
+            let files = doc
+                .get("user")
+                .and_then(|user| user.get("files"))
+                .cloned()
+                .unwrap_or_else(|| json!([]));
             if let Some(obj) = doc.as_object_mut() {
                 obj.insert("role".to_string(), Value::String("user".to_string()));
                 obj.insert("content".to_string(), Value::String(user_content));
                 obj.insert("content_html".to_string(), Value::String(String::new()));
+                obj.insert("files".to_string(), files);
                 // 列表不返回轮次内部的流程数据（sys 最终回答由随后的 assistant 消息提供）。
                 obj.remove("user");
                 obj.remove("sys");
@@ -288,7 +294,15 @@ pub fn message_history(uuid: &str) -> Result<Vec<Value>> {
                     .and_then(|user| user.get("content"))
                     .and_then(Value::as_str)
                 {
-                    history.push(json!({ "role": "user", "content": content }));
+                    let mut item = json!({ "role": "user", "content": content });
+                    if let Some(files) = message
+                        .get("user")
+                        .and_then(|user| user.get("files"))
+                        .filter(|files| files.as_array().map(|a| !a.is_empty()).unwrap_or(false))
+                    {
+                        item["files"] = files.clone();
+                    }
+                    history.push(item);
                 }
                 if let Some(content) = message
                     .get("sys")

@@ -99,6 +99,24 @@ fn parse_plugin_response_rejects_bad_json() {
 }
 
 #[test]
+fn parse_plugin_response_accepts_ok_envelope() {
+    let value = parse_plugin_response(
+        "coreldraw",
+        r#"{"ok":true,"interface":"app_open_document","data":{"name":"263.cdr"}}"#,
+    )
+    .unwrap();
+    assert_eq!(value["data"]["name"], "263.cdr");
+
+    let err = parse_plugin_response(
+        "coreldraw",
+        r#"{"ok":false,"error":"file_not_found","message":"file not found: x.cdr"}"#,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("file not found"));
+}
+
+#[test]
 fn candidates_follow_install_layout() {
     let ext = std::env::consts::DLL_EXTENSION;
     let paths = candidates("demo");

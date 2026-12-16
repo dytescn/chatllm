@@ -17,7 +17,7 @@ fn round_and_phase_messages_complete_flow() {
     let sys = "系统回答";
 
     // 轮次记录按阶段增量写入：think → plugins → reply + sys。
-    let round = message::start_round(&uuid, user, json!([{ "think": { "status": "ok" } }]))
+    let round = message::start_round(&uuid, user, &[], json!([{ "think": { "status": "ok" } }]))
         .expect("开始轮次失败");
     message::update_round(
         &uuid,

@@ -17,7 +17,7 @@ use crate::utils::dialogue;
 use crate::utils::errcode::ChatError;
 use crate::utils::message;
 use crate::utils::reply;
-use crate::utils::{chat_plugins, skills, think};
+use crate::utils::{chat_plugins, cloud, local_file, skills, think};
 use serde_json::{json, Value};
 
 use crate::utils::time::now_ms;
@@ -32,6 +32,12 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
 
     // 对话生命周期由调用方负责，这里直接使用。
     let dialogue_uid = req.uuid.as_deref().unwrap_or_default();
+
+    // 文件上传 / 打开文件类需求：直接执行本地插件（coreldraw.app_open_document），
+    // 不进入 think / plugins 检索，也不调用云端模型。
+    if let Some(content) = local_file::handle(dialogue_uid, &contents[0], &req.files) {
+        return run_local_file(dialogue_uid, &contents[0], &req.files, &content);
+    }
 
     // think 阶段：命中结果用于读取 skills，并写入对话的 system prompt。
     let think = think::think_run(&contents[0], think::TOP_K);
@@ -49,7 +55,7 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
     // think 已完成：先写入轮次记录，plugins / reply 阶段再补齐。
     let think_json = think.to_round_json();
     let mut round_content = json!([{ "think": think_json.clone() }]);
-    let round = message::start_round(dialogue_uid, &contents[0], round_content.clone())
+    let round = message::start_round(dialogue_uid, &contents[0], &req.files, round_content.clone())
         .map_err(|e| ChatError::Append(e.to_string()))?;
     message::append_phase(dialogue_uid, "think", think_json)
         .map_err(|e| ChatError::Append(e.to_string()))?;
@@ -65,10 +71,34 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
     message::append_phase(dialogue_uid, "plugins", plugins_json)
         .map_err(|e| ChatError::Append(e.to_string()))?;
 
-    // plugins_res.contents → reply → 最终内容。
-    let reply_input = chat_plugins::join_results(&plugins_res.contents).unwrap_or_default();
+    // plugins_res.contents → reply → 最终内容；无插件命中时走 cloud_lib 云模型兜底。
+    let plugin_reply_input = chat_plugins::join_results(&plugins_res.contents).unwrap_or_default();
+    let has_plugin_result = plugins_res
+        .contents
+        .iter()
+        .any(|item| !item.trim().is_empty());
+    let reply_input = if has_plugin_result {
+        plugin_reply_input
+    } else {
+        contents[0].clone()
+    };
     let reply_start = now_ms();
-    let reply = reply::from_contents(&plugins_res.contents, &contents[0]);
+    let reply = if has_plugin_result {
+        reply::from_contents(&plugins_res.contents, &contents[0])
+    } else {
+        match cloud::chat(
+            dialogue_uid,
+            &contents[0],
+            &req.files,
+            system_prompt.as_deref(),
+        ) {
+            Ok(content) => reply::Reply::new(&content, None),
+            Err(error) => {
+                println!("[run_flow] AI 兜底失败: {:#}", error);
+                reply::Reply::new(&format!("AI 调用失败：{}", error), None)
+            }
+        }
+    };
     let reply_end = now_ms();
 
     let reply_json = reply.to_round_json(reply_start, reply_end, &reply_input);
@@ -78,6 +108,58 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
     message::append_phase(dialogue_uid, "reply", reply_json)
         .map_err(|e| ChatError::Append(e.to_string()))?;
 
+    dialogue::append_assistant(dialogue_uid, &reply.content)?;
+
+    Ok(json!({
+        "uuid": dialogue_uid,
+        "content": reply.content,
+    }))
+}
+
+/// 本地文件类请求的轮次记录与回复落库（跳过 think / plugins 检索与云模型调用）。
+fn run_local_file(
+    dialogue_uid: &str,
+    user: &str,
+    files: &[Value],
+    content: &str,
+) -> Result<Value, ChatError> {
+    let start = now_ms();
+    let think_json = json!({
+        "start_time": start,
+        "input": { "content": user },
+        "prompts": [],
+        "calls": [],
+        "outputs": [],
+        "end_time": start,
+        "status": "skipped",
+    });
+    let plugins_json = json!({
+        "start_time": start,
+        "inputs": [],
+        "calls": [],
+        "outputs": [],
+        "end_time": start,
+        "status": "skipped",
+    });
+    let mut round_content = json!([{
+        "think": think_json.clone(),
+        "plugins": plugins_json.clone(),
+    }]);
+    let round = message::start_round(dialogue_uid, user, files, round_content.clone())
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+    message::append_phase(dialogue_uid, "think", think_json)
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+    message::append_phase(dialogue_uid, "plugins", plugins_json)
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+
+    let reply = reply::Reply::new(content, None);
+    let end = now_ms();
+    let reply_json = reply.to_round_json(start, end, "本地文件插件");
+    round_content[0]["reply"] = reply_json.clone();
+    message::update_round(dialogue_uid, &round, &round_content, Some(&reply.content))
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+    message::append_phase(dialogue_uid, "reply", reply_json)
+        .map_err(|e| ChatError::Append(e.to_string()))?;
     dialogue::append_assistant(dialogue_uid, &reply.content)?;
 
     Ok(json!({

@@ -156,14 +156,25 @@ pub fn parse_plugin_response(plugin: &str, out: &str) -> Result<Value> {
     let value: Value = serde_json::from_str(out)
         .with_context(|| format!("插件 {} 响应解析失败: {}", plugin, out))?;
 
-    let code = value.get("code").and_then(Value::as_i64).unwrap_or(-1);
-    if code != 0 && code != 200 {
+    // 新式 libary 插件使用 `{code,data,msg}`；coreldraw 等旧式插件使用
+    // `{ok,data,error,message}`。两种信封都接受。
+    if let Some(code) = value.get("code").and_then(Value::as_i64) {
+        if code != 0 && code != 200 {
+            let msg = value
+                .get("msg")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown");
+            println!("[plugins_callback] 插件错误: code={}, msg={}", code, msg);
+            bail!("插件 {} 错误 (code={}): {}", plugin, code, msg);
+        }
+    } else if value.get("ok").and_then(Value::as_bool) == Some(false) {
         let msg = value
-            .get("msg")
+            .get("message")
             .and_then(Value::as_str)
+            .or_else(|| value.get("error").and_then(Value::as_str))
             .unwrap_or("unknown");
-        println!("[plugins_callback] 插件错误: code={}, msg={}", code, msg);
-        bail!("插件 {} 错误 (code={}): {}", plugin, code, msg);
+        println!("[plugins_callback] 插件错误: ok=false, msg={}", msg);
+        bail!("插件 {} 错误: {}", plugin, msg);
     }
 
     Ok(value)

@@ -1,5 +1,6 @@
 // src/ffi/types.rs
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// 对话元信息（`update_dialogue` 入参）
 #[derive(Debug, Deserialize, Serialize)]
@@ -45,9 +46,9 @@ pub struct ChatDialogue {
     pub title: Option<String>,
     /// 新建对话的显示状态：1 正常，2 不显示
     pub show_status: Option<i64>,
-    /// 附件列表，当前流程预留
+    /// 附件列表（ostfil 元数据：uuid / name / size / extra）
     #[serde(default)]
-    pub files: Vec<String>,
+    pub files: Vec<Value>,
 }
 
 /// 对话内容（`post_message` 入参）
@@ -63,6 +64,9 @@ pub struct ChatFlow {
     pub show_status: Option<i64>,
     /// 对话标题；为空时取 prompt 前 20 字符
     pub title: Option<String>,
+    /// 附件列表（随用户消息保存，供对话内容展示与 AI 上下文使用）
+    #[serde(default)]
+    pub files: Vec<Value>,
     /// 兼容字段，当前忽略
     pub max_tokens: Option<i32>,
 }
