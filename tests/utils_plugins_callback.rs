@@ -69,7 +69,7 @@ fn check_plugin_ret_maps_codes() {
     assert!(check_plugin_ret("demo", 0).is_ok());
 
     let err = check_plugin_ret("demo", -2).unwrap_err().to_string();
-    assert!(err.contains("64 KiB"));
+    assert!(err.contains("1024 KiB"));
 
     let err = check_plugin_ret("demo", 7).unwrap_err().to_string();
     assert!(err.contains("FFI 返回 7"));

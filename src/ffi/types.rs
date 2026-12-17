@@ -49,6 +49,9 @@ pub struct ChatDialogue {
     /// 附件列表（ostfil 元数据：uuid / name / size / extra）
     #[serde(default)]
     pub files: Vec<Value>,
+    /// 内部/隐藏对话：跳过 think 与 chat_plugins，直接走云模型生成回复
+    #[serde(default)]
+    pub skip_plugins: bool,
 }
 
 /// 对话内容（`post_message` 入参）
@@ -67,6 +70,9 @@ pub struct ChatFlow {
     /// 附件列表（随用户消息保存，供对话内容展示与 AI 上下文使用）
     #[serde(default)]
     pub files: Vec<Value>,
+    /// 内部/隐藏对话：跳过 think 与 chat_plugins，直接走云模型生成回复
+    #[serde(default)]
+    pub skip_plugins: bool,
     /// 兼容字段，当前忽略
     pub max_tokens: Option<i32>,
 }

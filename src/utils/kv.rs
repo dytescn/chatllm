@@ -33,7 +33,7 @@ const KV_LIB_PATH: &str = "./libary/kv_lib.dylib";
 pub const FFI_PREFIX: &str = "kv_";
 
 /// `kv_collection` / `kv_embed` 的输出缓冲，与 kv_lib 保持一致。
-const OUT_BUF_SIZE: usize = 65536;
+const OUT_BUF_SIZE: usize = 1024 * 1024;
 
 /// `kv_search` 的输出缓冲：kv_lib 要求至少 1 MiB，否则返回 `-2`。
 const SEARCH_OUT_BUF_SIZE: usize = 1024 * 1024;

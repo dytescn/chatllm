@@ -25,4 +25,4 @@
 | `plugin_lib` | 1.1.0 | 22 个 `get_*` / `post_*` / `patch_*` / `update_*` / `delete_*` 符号 | `utils::plugins_lib`，见 [`plugins_lib.md`](plugins_lib.md) |
 
 输出缓冲约定：`database` 至少 1 MiB；`designdb` 为 16 MiB；`kv_search` 为
-1 MiB，其余 kv 接口为 64 KiB。
+1 MiB，其余 kv 接口为 1 MiB。

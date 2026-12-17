@@ -20,7 +20,7 @@ int kv_xxx(const char *json_in, char *json_out);
 ```
 
 - `json_in`：NUL 结尾的 UTF-8 JSON 请求；空字符串按 `{}` 处理。
-- `json_out`：调用方提供的缓冲区；`kv_search` 至少 1 MiB，其余接口至少 64 KiB。
+- `json_out`：调用方提供的缓冲区；至少 1 MiB（`kv_search` 与其余接口一致）。
 - 返回值：`0` 已写入响应；`-1` `json_out` 为空指针；`-2` 响应达到缓冲上限、未写入。
 - 业务错误放在响应的 `code` 字段中，不用负数返回值表达。
 
@@ -289,7 +289,7 @@ generation 未缓存）/ `none`（没有可用索引数据）。
 
 - 单批 ≤500 条；`page_size` 1..=100；
 - `meta` ≤8 KiB；`value` ≤256 KiB；`text` ≤64 KiB；
-- 输出缓冲区 64 KiB（`kv_search` 为 1 MiB）。
+- 输出缓冲区 1 MiB。
 
 ## 7. 在对话流程中的位置
 
@@ -319,7 +319,7 @@ think 用默认分类关键词 `base` 检索 `chat_think`；reply 先按 `base` 
 | `record_list(collection, prefix, page, page_size, with_value)` | `kv_record` | 按 `key` 前缀分页读取 |
 | `record_get(collection, keys, with_vector)` | `kv_record` | 按 key 读取 |
 | `record_delete(collection, keys)` | `kv_record` | 按 key 删除 |
-| `call_ffi(symbol, request)` | `kv_<symbol>` | 通用调用，64 KiB 缓冲 |
+| `call_ffi(symbol, request)` | `kv_<symbol>` | 通用调用，1 MiB 缓冲 |
 | `ffi_symbol(symbol)` | — | 拼出实际导出名，如 `search` → `kv_search` |
 | `is_error_code(error, code)` | — | 判断 `KvError` 的业务错误码 |
 | `extract_list(data)` | — | 取 `data.list`，缺失时返回空列表 |
@@ -334,7 +334,7 @@ think 用默认分类关键词 `base` 检索 `chat_think`；reply 先按 `base` 
 > `dlopen` + `GetProcAddress` 按名精确匹配，升级时只需改 `kv::FFI_PREFIX`。
 > 可用 `dumpbin /exports libary/kv_lib.dll`（或 `objdump -p`）核对导出表。
 >
-> `kv_search` 的输出缓冲为 1 MiB，其余接口为 64 KiB；`call_ffi` 默认 64 KiB，
+> `kv_search` 的输出缓冲为 1 MiB，其余接口为 1 MiB；`call_ffi` 默认 1 MiB，
 > 检索路径内部使用 1 MiB。`kv_embed` 暂无专用封装，需要时用
 > `call_ffi("embed", ...)` 调用。
 

@@ -7,7 +7,7 @@ use chatllm::utils::think::{
 #[test]
 fn think_constants_are_stable() {
     assert_eq!(INIT_KEYWORD, "base");
-    assert_eq!(INIT_MIN_SCORE, 1.0);
+    assert_eq!(INIT_MIN_SCORE, 0.99);
     assert_eq!(COLLECTION, "chat_think");
     assert_eq!(TOP_K, 5);
 }

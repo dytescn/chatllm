@@ -30,7 +30,7 @@ chat
 ## FFI
 
 统一返回 `{code, data, msg}`，成功 `code = 200`；结果写入调用方提供的
-64 KiB 缓冲区（`kv_search` 为 1 MiB）。
+1 MiB 缓冲区（`kv_search` 同为 1 MiB）。
 
 | 导出函数 | 说明 |
 | --- | --- |
@@ -82,7 +82,7 @@ cargo build --release
 ## 已知限制
 
 - 外部库路径固定为 `./libary/*`；
-- 输出缓冲区 64 KiB（`kv_search` 为 1 MiB）；
+- 输出缓冲区 1 MiB；
 - 插件与系统库加载后常驻；
 - 同一线程禁止插件重入；
 - `content_html` 暂为空字符串。

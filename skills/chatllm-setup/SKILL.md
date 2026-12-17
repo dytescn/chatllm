@@ -29,7 +29,7 @@ description: chatllm 的 setup.json 规范：dytes 0.2.0+ 如何处理、直接 
 4. **执行方式是直接 FFI，不经过 HTTP 或 cyctron**（0.1.28 起，0.2.0–0.2.18 未改变）：
    - 加载 `libary/<library>.{dll,so,dylib}`；
    - 符号候选为 `<symbol>` 和 `post_<symbol>`；
-   - 输出缓冲区 64 KiB，响应形如 `{code,data,msg}`；
+   - 输出缓冲区 1 MiB，响应形如 `{code,data,msg}`；
    - `code == 200` 成功；否则 `allow_error` 为真时打印警告并继续，否则中止。
 5. 日志格式为：
 

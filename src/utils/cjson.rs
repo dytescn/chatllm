@@ -54,8 +54,8 @@ pub fn write_json_out(json_out: *mut c_char, value: Value) -> c_int {
             return -1;
         }
 
-        if bytes.len() >= 65536 {
-            println!("[cjson] write_json_out: 超过 64 KiB");
+        if bytes.len() >= 1024 * 1024 {
+            println!("[cjson] write_json_out: 超过 1 MiB");
             return -2;
         }
 

@@ -13,8 +13,8 @@ pub const COLLECTION: &str = "chat_think";
 
 /// think 阶段的默认分类检索关键词。
 pub const INIT_KEYWORD: &str = "base";
-/// think 检索阈值：100% 匹配。
-pub const INIT_MIN_SCORE: f64 = 1.0;
+/// think 检索阈值：允许向量相似度的浮点误差（完全相同的 "base" 约 0.9989）。
+pub const INIT_MIN_SCORE: f64 = 0.99;
 
 /// 思考检索默认返回条数。
 pub const TOP_K: i64 = 5;

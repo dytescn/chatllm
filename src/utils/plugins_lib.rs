@@ -5,7 +5,7 @@
 //! `update_plugins` / `delete_plugins` 等），没有统一前缀，因此这里直接按
 //! 导出名调用，不再拼 `post_`。
 //!
-//! 约定：`int symbol(const char *json_in, char *json_out)`，输出缓冲区 64 KiB，
+//! 约定：`int symbol(const char *json_in, char *json_out)`，输出缓冲区 1 MiB，
 //! 响应为 `{code, data, msg}`，成功 `code = 200`。
 //!
 //! 1.1.0 的列表接口（`get_plugins` / `get_functions` / `get_skills`）支持
@@ -31,8 +31,8 @@ const PLUGIN_LIB_PATH: &str = "./libary/plugin_lib.so";
 #[cfg(target_os = "macos")]
 const PLUGIN_LIB_PATH: &str = "./libary/plugin_lib.dylib";
 
-/// plugin_lib 对外 FFI 的输出缓冲：64 KiB。
-const OUT_BUF_SIZE: usize = 65536;
+/// plugin_lib 对外 FFI 的输出缓冲：1 MiB。
+const OUT_BUF_SIZE: usize = 1024 * 1024;
 
 /// 列表接口的 `page_size` 上限（上游限制 `1..=100`）。
 pub const MAX_PAGE_SIZE: u32 = 100;

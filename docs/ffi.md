@@ -52,3 +52,8 @@ int (*)(const char *json_in, char *json_out);
 | `src/utils/chat_plugins.rs` | `chat_plugins` 逐条检索 → taskflow → 回调 |
 | `src/utils/reply.rs` | `chat_reply` 与回复组装 |
 | `src/utils/plugins_lib.rs` | designplugin_lib 的 FFI 客户端，接口与参数见 [`plugins_lib.md`](plugins_lib.md) |
+
+
+### 内部 / 隐藏对话（`skip_plugins`）
+
+`post_message` 请求可带 `"skip_plugins": true`：跳过 `think` 与 `chat_plugins` 阶段，直接走云模型生成回复；`uuid` 不存在时按既有规则创建 `show_status = 2` 的隐藏对话，轮次记录照常写入（`think` / `plugins` 标记 `skipped`）。用于 screen 首次加载优化等后台隐藏对话。

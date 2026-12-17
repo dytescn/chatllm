@@ -18,8 +18,8 @@ int symbol(const char *json_in, char *json_out);
 | --- | --- |
 | 符号名 | 按操作命名（`get_*` / `post_*` / `patch_*` / `update_*` / `delete_*`），**不带** `post_` 统一前缀 |
 | `json_in` | NUL 结尾的 UTF-8 JSON |
-| `json_out` | 调用方缓冲区，至少 64 KiB |
-| 返回值 | `0` 已写入；`-1` 输出指针为空；`-2` 响应达到 64 KiB 未写入 |
+| `json_out` | 调用方缓冲区，至少 1 MiB |
+| 返回值 | `0` 已写入；`-1` 输出指针为空；`-2` 响应达到 1 MiB 未写入 |
 | 业务错误 | 响应 `code != 200`，FFI 仍返回 `0` |
 | 响应 | `{"code":200,"data":{...},"msg":"success"}` |
 
@@ -64,7 +64,7 @@ int symbol(const char *json_in, char *json_out);
   `plugins` 行与 `plugin_functions`，不清理技能、提示词、任务流与版本记录。
 - **时间戳**：`created_at` / `updated_at` 由服务端写入 Unix 秒，调用方不传。
 - **列表返回**：`{list,total,page,page_size,next_cursor,has_more}`；详情、写入
-  接口返回单行文档或操作结果。单次响应不得达到 64 KiB，列表应减小 `page_size`。
+  接口返回单行文档或操作结果。单次响应不得达到 1 MiB，列表应减小 `page_size`。
 
 ## 4. 接口清单
 

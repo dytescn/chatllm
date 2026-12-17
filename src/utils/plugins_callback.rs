@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 /// 插件未指定符号时的默认入口。
 pub const DEFAULT_SYMBOL: &str = "chat";
 /// 与插件 `write_json_out` 保持一致的输出缓冲。
-const OUT_BUF_SIZE: usize = 65536;
+const OUT_BUF_SIZE: usize = 1024 * 1024;
 
 #[cfg(windows)]
 const DYLIB_EXT: &str = "dll";

@@ -71,17 +71,17 @@ fn parse_response_rejects_bad_json() {
 
 #[test]
 fn check_ret_maps_codes() {
-    assert!(check_ret(symbols::GET_PLUGINS, 0, 65536).is_ok());
+    assert!(check_ret(symbols::GET_PLUGINS, 0, 1024 * 1024).is_ok());
 
-    let err = check_ret(symbols::GET_PLUGINS, -1, 65536)
+    let err = check_ret(symbols::GET_PLUGINS, -1, 1024 * 1024)
         .unwrap_err()
         .to_string();
     assert!(err.contains("为空指针"));
 
-    let err = check_ret(symbols::GET_PLUGINS, -2, 65536)
+    let err = check_ret(symbols::GET_PLUGINS, -2, 1024 * 1024)
         .unwrap_err()
         .to_string();
-    assert!(err.contains("64 KiB"));
+    assert!(err.contains("1024 KiB"));
 
     let err = check_ret(symbols::GET_PLUGINS, 9, 64)
         .unwrap_err()

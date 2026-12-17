@@ -37,7 +37,7 @@
 
 - [ ] **输出缓冲区**
   - 位置：`cjson::write_json_out` 及各库调用；
-  - 现状：固定 64 KiB，超限返回 `-2`；
+  - 现状：固定 1 MiB，超限返回 `-2`；
   - 验收：超限错误可定位到具体接口，必要时支持分块读取。
 
 - [ ] **UUID 校验**
@@ -63,7 +63,7 @@
 - [x] 移除 `cloud` / `markparse` 依赖与模块；供应商调用改为业务插件回调；
 - [x] reply 优先检索 `plugins_reply`，支持 `plugins_uid` 对话复用 / 创建；
 - [x] 移除 `reply_base` 模块与系统对话写入；
-- [x] 64 KiB 输出缓冲区与 FFI 错误码；
+- [x] 1 MiB 输出缓冲区与 FFI 错误码；
 - [x] `chat_plugins` → taskflow → 回调的插件执行流程；移除 `post_call_chat` 对外接口；
 - [x] 插件库缓存复用（进程内常驻）与同线程重入保护；
 - [x] taskflow 元素解析单元测试。

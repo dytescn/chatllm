@@ -126,7 +126,7 @@ pub fn skip(reason: &str) {
 /// 调用一个 FFI 接口，打印请求与响应，返回解析后的响应 JSON。
 pub fn call(entry: extern "C" fn(*const c_char, *mut c_char) -> c_int, body: &str) -> Value {
     let input = CString::new(body).expect("请求含 \\0");
-    let mut out = [0 as c_char; 65536];
+    let mut out = [0 as c_char; 1024 * 1024];
     let rc = entry(input.as_ptr(), out.as_mut_ptr());
     let out = unsafe { CStr::from_ptr(out.as_ptr()) }
         .to_string_lossy()

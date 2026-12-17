@@ -39,6 +39,11 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
         return run_local_file(dialogue_uid, &contents[0], &req.files, &content);
     }
 
+    // 内部/隐藏对话（screen 首次加载优化等）：跳过 think / chat_plugins，直接走云模型。
+    if req.skip_plugins {
+        return run_internal_cloud(dialogue_uid, &contents[0], &req.files);
+    }
+
     // think 阶段：命中结果用于读取 skills，并写入对话的 system prompt。
     let think = think::think_run(&contents[0], think::TOP_K);
 
@@ -108,6 +113,66 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
     message::append_phase(dialogue_uid, "reply", reply_json)
         .map_err(|e| ChatError::Append(e.to_string()))?;
 
+    dialogue::append_assistant(dialogue_uid, &reply.content)?;
+
+    Ok(json!({
+        "uuid": dialogue_uid,
+        "content": reply.content,
+    }))
+}
+
+/// 内部/隐藏对话：跳过 think / chat_plugins，直接用云模型生成回复。
+/// 轮次记录照常写入（think / plugins 标记 skipped，reply 记录模型输出）。
+fn run_internal_cloud(
+    dialogue_uid: &str,
+    user: &str,
+    files: &[Value],
+) -> Result<Value, ChatError> {
+    let start = now_ms();
+    let think_json = json!({
+        "start_time": start,
+        "input": { "content": user },
+        "prompts": [],
+        "calls": [],
+        "outputs": [],
+        "end_time": start,
+        "status": "skipped",
+    });
+    let plugins_json = json!({
+        "start_time": start,
+        "inputs": [],
+        "calls": [],
+        "outputs": [],
+        "end_time": start,
+        "status": "skipped",
+    });
+    let mut round_content = json!([{
+        "think": think_json.clone(),
+        "plugins": plugins_json.clone(),
+    }]);
+    let round = message::start_round(dialogue_uid, user, files, round_content.clone())
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+    message::append_phase(dialogue_uid, "think", think_json)
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+    message::append_phase(dialogue_uid, "plugins", plugins_json)
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+
+    let reply_start = now_ms();
+    let content = match cloud::chat(dialogue_uid, user, files, None) {
+        Ok(text) => text,
+        Err(error) => {
+            println!("[run_flow] 内部对话 AI 调用失败: {:#}", error);
+            format!("AI 调用失败：{}", error)
+        }
+    };
+    let reply_end = now_ms();
+    let reply = reply::Reply::new(&content, None);
+    let reply_json = reply.to_round_json(reply_start, reply_end, user);
+    round_content[0]["reply"] = reply_json.clone();
+    message::update_round(dialogue_uid, &round, &round_content, Some(&reply.content))
+        .map_err(|e| ChatError::Append(e.to_string()))?;
+    message::append_phase(dialogue_uid, "reply", reply_json)
+        .map_err(|e| ChatError::Append(e.to_string()))?;
     dialogue::append_assistant(dialogue_uid, &reply.content)?;
 
     Ok(json!({
