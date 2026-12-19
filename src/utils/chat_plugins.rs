@@ -95,8 +95,15 @@ impl ChatPluginsOutcome {
 /// 执行 chat_plugins 阶段：逐条检索、调用插件并记录时间。
 ///
 /// `start_time` 是第一条的开始时间；后续每条以上一条的 `end_time` 开始。
+/// `dialogue_uuid` 为当前对话 uuid（workspace 设计文件对话中即文件的 `fuid`），
+/// 随插件请求下发，供插件做对话上下文匹配（如「当前打开的这个文件」）。
 /// 未命中或调用失败只影响对应条目，不中断其余 prompt。
-pub fn run(prompts: &[String], inputs: &[String], start_time: i64) -> ChatPluginsOutcome {
+pub fn run(
+    prompts: &[String],
+    inputs: &[String],
+    start_time: i64,
+    dialogue_uuid: &str,
+) -> ChatPluginsOutcome {
     println!(
         "[chat_plugins] run 开始: prompts={}, inputs={}, start_time={}",
         prompts.len(),
@@ -124,7 +131,15 @@ pub fn run(prompts: &[String], inputs: &[String], start_time: i64) -> ChatPlugin
 
     for (index, prompt) in prompts.iter().enumerate() {
         let input = input_at(&effective_inputs, index);
-        let (call, next_input) = run_one(index, prompt, &input, cursor, prompts, &effective_inputs);
+        let (call, next_input) = run_one(
+            index,
+            prompt,
+            &input,
+            cursor,
+            prompts,
+            &effective_inputs,
+            dialogue_uuid,
+        );
         cursor = call.end_time;
 
         if let (Some(next_input), Some(slot)) = (next_input, effective_inputs.get_mut(index + 1)) {
@@ -166,6 +181,7 @@ fn run_one(
     start_time: i64,
     prompts: &[String],
     inputs: &[String],
+    dialogue_uuid: &str,
 ) -> (ChatPluginCall, Option<String>) {
     let mut call = ChatPluginCall {
         step: index + 1,
@@ -230,7 +246,7 @@ fn run_one(
             continue;
         };
         call.callbacks.push(callback.clone());
-        let request = plugin_request(prompt, input, prompts, inputs, index);
+        let request = plugin_request(prompt, input, prompts, inputs, index, dialogue_uuid);
         match plugins_callback::call_plugin_response(&plugin, &callback, &request) {
             Ok(response) => {
                 let content = plugins_callback::content_of_response(&response);
@@ -267,20 +283,25 @@ fn run_one(
     (call, next_input)
 }
 
-/// 构造单条插件请求：关键词、输入、当前 prompts / inputs 与步骤。
+/// 构造单条插件请求：关键词、输入、当前 prompts / inputs、步骤与对话 uuid。
+///
+/// `uuid` 为当前对话 uuid（workspace 设计文件对话中即文件 fuid），
+/// 供插件识别「当前打开的这个文件」等对话上下文。
 pub fn plugin_request(
     prompt: &str,
     input: &str,
     prompts: &[String],
     inputs: &[String],
     index: usize,
+    dialogue_uuid: &str,
 ) -> Value {
     json!({
         "prompt": input,
         "keyword": prompt,
         "prompts": prompts,
         "inputs": inputs,
-        "step": index + 1
+        "step": index + 1,
+        "uuid": dialogue_uuid
     })
 }
 

@@ -56,4 +56,4 @@ int (*)(const char *json_in, char *json_out);
 
 ### 内部 / 隐藏对话（`skip_plugins`）
 
-`post_message` 请求可带 `"skip_plugins": true`：跳过 `think` 与 `chat_plugins` 阶段，直接走云模型生成回复；`uuid` 不存在时按既有规则创建 `show_status = 2` 的隐藏对话，轮次记录照常写入（`think` / `plugins` 标记 `skipped`）。用于 screen 首次加载优化等后台隐藏对话。
+`post_message` 请求可带 `"skip_plugins": true`：跳过 `think` 与 `chat_plugins` 阶段，直接走云模型生成回复；`uuid` 不存在时默认按既有规则创建 `show_status = 2` 的隐藏对话（用于 plugins_uid 回调 / screen 首次加载优化等后台隐藏对话），若请求显式传 `"show_status": 1` 则以该 uuid 创建**可见**对话（如 workspace 设计文件以其 `fuid` 作为对话 uuid 的一对一对话），轮次记录照常写入（`think` / `plugins` 标记 `skipped`）。

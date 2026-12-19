@@ -66,7 +66,7 @@ pub fn run(req: &ChatDialogue) -> Result<Value, ChatError> {
         .map_err(|e| ChatError::Append(e.to_string()))?;
 
     // think → plugins：prompts 用于检索，outputs 作为输入。
-    let chat_phase = chat_plugins::run(&think.prompts, &think.outputs, think.end_time);
+    let chat_phase = chat_plugins::run(&think.prompts, &think.outputs, think.end_time, dialogue_uid);
     let plugins_res = chat_phase.res();
 
     let plugins_json = chat_phase.to_json();

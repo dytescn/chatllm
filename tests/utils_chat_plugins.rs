@@ -128,12 +128,13 @@ fn input_at_reuses_last_and_handles_empty() {
 fn plugin_request_carries_prompt_input_and_step() {
     let prompts = vec!["关键词".to_string()];
     let inputs = vec!["文本".to_string()];
-    let request = plugin_request("关键词", "文本", &prompts, &inputs, 0);
+    let request = plugin_request("关键词", "文本", &prompts, &inputs, 0, "dlg-1");
     assert_eq!(request["prompt"], "文本");
     assert_eq!(request["keyword"], "关键词");
     assert_eq!(request["prompts"], json!(["关键词"]));
     assert_eq!(request["inputs"], json!(["文本"]));
     assert_eq!(request["step"], json!(1));
+    assert_eq!(request["uuid"], "dlg-1");
 }
 
 #[test]
@@ -188,7 +189,7 @@ fn outcome_json_contains_calls_and_arrays() {
 #[test]
 fn rejects_reentry_before_kv_lookup() {
     let _outer = PluginCallGuard::enter().expect("首层调用应成功");
-    let outcome = run(&["测试".to_string()], &["输入".to_string()], 0);
+    let outcome = run(&["测试".to_string()], &["输入".to_string()], 0, "dlg-1");
     assert_eq!(outcome.status, "error");
     assert!(outcome.calls.is_empty(), "重入时不应发起检索");
 }

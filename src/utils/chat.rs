@@ -36,10 +36,13 @@ pub fn chat_message(req: &ChatDialogue) -> Result<Value, ChatError> {
             match dialogue::get_dialogue(id) {
                 // 已有对话：直接续聊。
                 Ok(Some(_)) => (id.to_string(), false),
-                // 对话不存在：以该 uuid 创建一条不显示的对话。
+                // 对话不存在：以该 uuid 新建对话（默认不显示，供 plugins_uid 回调用；
+                // 请求显式传 show_status=1 时创建可见对话，如 workspace 文件对话）。
                 Ok(None) => {
-                    let uuid = dialogue::create_dialogue_with(Some(id), &title, 2, None)
-                        .map_err(|e| ChatError::Create(e.to_string()))?;
+                    let show_status = req.show_status.unwrap_or(2);
+                    let uuid =
+                        dialogue::create_dialogue_with(Some(id), &title, show_status, None)
+                            .map_err(|e| ChatError::Create(e.to_string()))?;
                     (uuid, true)
                 }
                 Err(e) => return Err(ChatError::Load(e.to_string())),

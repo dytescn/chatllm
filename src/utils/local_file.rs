@@ -89,6 +89,19 @@ const PATH_EXTENSIONS: &[&str] = &[".cdr", ".psd", ".ai", ".pdf", ".svg", ".png"
 const PATH_DELIMITERS: &str = "\"'“”‘’，。；;：:（()【】[]<>";
 const PATH_TOKEN_DELIMITERS: &str = "\"'“”‘’，。；;！？!?（()【】[]<>";
 
+const OPEN_REFERENCE_KEYWORDS: &[&str] = &[
+    "当前打开",
+    "现在打开",
+    "已经打开",
+    "已打开",
+    "正在打开",
+    "刚才打开",
+    "打开的这",
+    "打开的那",
+    "打开的文件",
+    "打开的文档",
+];
+
 /// 是否属于文件上传 / 打开文件类需求。
 pub fn is_open_intent(prompt: &str) -> bool {
     let lower = prompt.trim().to_lowercase();
@@ -97,6 +110,13 @@ pub fn is_open_intent(prompt: &str) -> bool {
         .any(|keyword| lower.contains(keyword))
     {
         return true;
+    }
+    // 「当前打开的这个文件 / 已经打开的文件」是指代已打开文件，不是打开文件请求。
+    if OPEN_REFERENCE_KEYWORDS
+        .iter()
+        .any(|keyword| lower.contains(keyword))
+    {
+        return false;
     }
     if lower.contains("打开")
         && (lower.contains(".cdr") || lower.contains("文件") || lower.contains("文档"))
@@ -187,6 +207,11 @@ pub fn is_project_intent(prompt: &str) -> bool {
     }
     let lower = text.to_lowercase();
     if QUESTION_WORDS.iter().any(|word| lower.contains(word)) {
+        return false;
+    }
+    // 「保存到素材库 / 将图片内容保存到素材库」属于素材 / 图片入库意图，
+    // 不是项目保存；交回 think → chat_plugins（project_plugins 素材意图）处理。
+    if lower.contains("素材") {
         return false;
     }
     if PROJECT_INTENT_KEYWORDS
