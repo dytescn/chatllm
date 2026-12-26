@@ -27,6 +27,31 @@ use crate::utils::{kv, plugins_callback, taskflow};
 pub const TOP_K: i64 = 5;
 /// 阶段使用的 kv 集合。
 pub const COLLECTION: &str = kv::COLLECTION_CHAT_PLUGINS;
+/// 单条插件响应进入上下文/回复前的字符上限（超出按头尾保留截断）。
+pub const MAX_RESPONSE_CHARS: usize = 16000;
+
+/// 截断过长的插件响应：保留头部约 70% 与尾部约 30%，中间标注已截断。
+pub fn snip_response(text: &str, max_chars: usize) -> String {
+    let total = text.chars().count();
+    if max_chars == 0 || total <= max_chars {
+        return text.to_string();
+    }
+    const MARKER: &str = "\n…（插件输出过长，已截断）…\n";
+    let marker_chars = MARKER.chars().count();
+    let budget = max_chars.saturating_sub(marker_chars);
+    if budget == 0 {
+        return text.chars().take(max_chars).collect();
+    }
+    let head_len = (budget * 7 / 10).max(1);
+    let tail_len = budget.saturating_sub(head_len);
+    let mut out: String = text.chars().take(head_len).collect();
+    out.push_str(MARKER);
+    if tail_len > 0 {
+        let skip = total.saturating_sub(tail_len);
+        out.extend(text.chars().skip(skip));
+    }
+    out
+}
 
 /// 单条 `prompts[i]` 的执行记录，写入轮次记录的 `plugins.calls`。
 #[derive(Debug, Clone, Default)]
@@ -104,17 +129,12 @@ pub fn run(
     start_time: i64,
     dialogue_uuid: &str,
 ) -> ChatPluginsOutcome {
-    println!(
-        "[chat_plugins] run 开始: prompts={}, inputs={}, start_time={}",
-        prompts.len(),
-        inputs.len(),
-        start_time
-    );
+    
 
     // 重入保护：插件回调 chatllm 时不再进入本阶段。
     if plugins_callback::plugin_call_active() {
         let end_time = now_ms();
-        println!("[chat_plugins] 检测到插件重入调用，跳过本阶段");
+        
         return ChatPluginsOutcome {
             start_time,
             end_time,
@@ -156,12 +176,7 @@ pub fn run(
         cursor
     };
     let status = stage_status(&calls);
-    println!(
-        "[chat_plugins] run 结束: status={}, outputs={}, 耗时 {} ms",
-        status,
-        outputs.len(),
-        end_time - start_time
-    );
+    
 
     ChatPluginsOutcome {
         start_time,
@@ -191,15 +206,12 @@ fn run_one(
         status: "skipped",
         ..ChatPluginCall::default()
     };
-    println!(
-        "[chat_plugins] [{}] prompt={:?}, input={:?}",
-        call.step, prompt, input
-    );
+    
 
     let list = match kv::search_chat_plugins(prompt, TOP_K) {
         Ok(list) => list,
         Err(error) => {
-            println!("[chat_plugins] [{}] 检索失败: {:#}", call.step, error);
+            
             call.status = "error";
             call.error = Some(error.to_string());
             call.end_time = now_ms();
@@ -209,7 +221,7 @@ fn run_one(
 
     // 只使用 Top1 命中。
     let Some(hit) = list.first() else {
-        println!("[chat_plugins] [{}] 未命中 {}", call.step, COLLECTION);
+        
         call.response = format!("未找到相关对话内容：{input}");
         call.end_time = now_ms();
         return (call, None);
@@ -218,7 +230,7 @@ fn run_one(
     call.plugin_uuid = plugin_uuid_of(hit);
     call.plugin = plugin_of(hit).map(|(plugin, _)| plugin);
     let (Some(plugin_uuid), Some(plugin)) = (call.plugin_uuid.clone(), call.plugin.clone()) else {
-        println!("[chat_plugins] [{}] 命中记录缺少插件信息", call.step);
+        
         call.end_time = now_ms();
         return (call, None);
     };
@@ -226,10 +238,7 @@ fn run_one(
     let taskflows = match taskflow::for_plugin(&plugin_uuid) {
         Ok(items) => items,
         Err(error) => {
-            println!(
-                "[chat_plugins] [{}] taskflow 读取失败: {:#}",
-                call.step, error
-            );
+            
             call.status = "error";
             call.error = Some(error.to_string());
             call.end_time = now_ms();
@@ -262,16 +271,15 @@ fn run_one(
             }
             Err(error) => {
                 failed = true;
-                println!(
-                    "[chat_plugins] [{}] 回调 {} 失败: {:#}",
-                    call.step, callback, error
-                );
+                
                 results.push(format!("插件处理失败：{:#}", error));
             }
         }
     }
 
-    call.response = join_results(&results).unwrap_or_default();
+    call.response = join_results(&results)
+        .map(|text| snip_response(&text, MAX_RESPONSE_CHARS))
+        .unwrap_or_default();
     call.status = if failed {
         "error"
     } else if results.is_empty() {
@@ -377,16 +385,27 @@ pub fn symbol_of(meta: &Value) -> String {
         .to_string()
 }
 
-/// 从命中记录里解析插件：`meta.plugin`，或 `value` 里的 `lib_name`。
+/// 从命中记录里解析插件：`meta.plugin` / `meta.plugin_name`，或 `value` 里的
+/// `lib_name` / `plugin_name`。
+///
+/// kv `chat_plugins` 记录由 `plugin_lib` 的 prompts 同步生成，`meta` 里只有
+/// `plugin_name` 与 `plugin_uuid`（没有 `plugin` / `ffi_symbol`），这里一并兼容。
 pub fn plugin_of(hit: &Value) -> Option<(String, String)> {
     if let Some(meta) = hit.get("meta") {
-        if let Some(plugin) = meta.get("plugin").and_then(Value::as_str) {
-            return Some((plugin.to_string(), symbol_of(meta)));
+        for key in ["plugin", "plugin_name"] {
+            if let Some(plugin) = meta.get(key).and_then(Value::as_str) {
+                if !plugin.trim().is_empty() {
+                    return Some((plugin.to_string(), symbol_of(meta)));
+                }
+            }
         }
     }
 
     let meta: Value = serde_json::from_str(hit.get("value")?.as_str()?).ok()?;
-    let plugin = meta.get("lib_name").and_then(Value::as_str)?;
+    let plugin = meta
+        .get("lib_name")
+        .and_then(Value::as_str)
+        .or_else(|| meta.get("plugin_name").and_then(Value::as_str))?;
     Some((plugin.to_string(), symbol_of(&meta)))
 }
 

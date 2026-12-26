@@ -39,12 +39,7 @@ fn normalize_message(mut doc: Value) -> Value {
 
 /// 追加一条文本消息，并把 `dialogue.last_seq` / `message_count` 加一。
 pub fn append_message(uuid: &str, role: &str, content: &str) -> Result<()> {
-    println!(
-        "[message] append: uuid={}, role={}, content={:?}",
-        uuid,
-        role,
-        preview(content, 200)
-    );
+    
     insert_message(uuid, role, Value::String(content.to_string()))?;
     Ok(())
 }
@@ -53,7 +48,7 @@ pub fn append_message(uuid: &str, role: &str, content: &str) -> Result<()> {
 ///
 /// `content` 为该阶段的 JSON 对象，与轮次记录 `content` 数组中的元素一致。
 pub fn append_phase(uuid: &str, phase: &str, content: Value) -> Result<()> {
-    println!("[message] append_phase: uuid={}, phase={}", uuid, phase);
+    
     insert_message(uuid, phase, content)?;
     Ok(())
 }
@@ -101,10 +96,7 @@ fn insert_message(uuid: &str, role: &str, content: Value) -> Result<()> {
     )
     .with_context(|| format!("刷新 {} 计数失败", uuid))?;
 
-    println!(
-        "[message] 插入完成: uuid={}, role={}, seq={}",
-        uuid, role, seq
-    );
+    
     Ok(())
 }
 
@@ -117,10 +109,18 @@ pub struct RoundRef {
 
 /// 开始一条轮次记录，并同步对话计数。
 ///
-/// `user` 为本轮用户输入，`content` 为初始阶段内容（通常是 `think`）；
-/// 后续阶段与 `sys` 内容用 [`update_round`] 补齐。
-pub fn start_round(uuid: &str, user: &str, files: &[Value], content: Value) -> Result<RoundRef> {
-    println!("[message] start_round: uuid={}", uuid);
+/// `user` 为本轮用户输入（参与模型上下文），`display` 为可选的展示文本
+/// （仅用于消息列表展示，`None` 或等于 `user` 时不单独保存）；
+/// `content` 为初始阶段内容（通常是 `think`），后续阶段与 `sys` 内容用
+/// [`update_round`] 补齐。
+pub fn start_round(
+    uuid: &str,
+    user: &str,
+    display: Option<&str>,
+    files: &[Value],
+    content: Value,
+) -> Result<RoundRef> {
+    
     if !is_valid_uuid(uuid) {
         bail!("非法 uuid: {}", uuid);
     }
@@ -141,11 +141,21 @@ pub fn start_round(uuid: &str, user: &str, files: &[Value], content: Value) -> R
     let now = now_ms();
     let message_id = uuid::Uuid::new_v4().to_string();
 
+    let mut user_obj = serde_json::Map::new();
+    user_obj.insert("content".to_string(), Value::String(user.to_string()));
+    user_obj.insert("files".to_string(), json!(files));
+    if let Some(display) = display
+        .map(str::trim)
+        .filter(|text| !text.is_empty() && *text != user)
+    {
+        user_obj.insert("display".to_string(), Value::String(display.to_string()));
+    }
+
     let doc = json!({
         "_id": message_id,
         "dialogue_id": uuid,
         "seq": seq,
-        "user": { "content": user, "files": files },
+        "user": Value::Object(user_obj),
         "content": content,
         "status": "ok",
         "created_at": now,
@@ -163,7 +173,7 @@ pub fn start_round(uuid: &str, user: &str, files: &[Value], content: Value) -> R
     )
     .with_context(|| format!("刷新 {} 计数失败", uuid))?;
 
-    println!("[message] start_round 完成: uuid={}, seq={}", uuid, seq);
+    
     Ok(RoundRef { message_id, seq })
 }
 
@@ -176,12 +186,7 @@ pub fn update_round(
     content: &Value,
     sys: Option<&str>,
 ) -> Result<()> {
-    println!(
-        "[message] update_round: uuid={}, seq={}, sys={}",
-        uuid,
-        round.seq,
-        sys.is_some()
-    );
+    
     if !is_valid_uuid(uuid) {
         bail!("非法 uuid: {}", uuid);
     }
@@ -209,8 +214,164 @@ fn query_all_messages(uuid: &str) -> Result<Vec<Value>> {
     Ok(all)
 }
 
+/// 轮次流程摘要里单个字符串字段的截断长度。
+const FLOW_SHORT_LIMIT: usize = 2000;
+/// 轮次流程摘要里 response / 输出数组的截断长度。
+const FLOW_TEXT_LIMIT: usize = 4000;
+
+fn truncate_chars(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max).collect();
+    out.push('…');
+    out
+}
+
+fn truncate_value_strings(value: &Value, max: usize) -> Value {
+    match value {
+        Value::String(text) => Value::String(truncate_chars(text, max)),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|item| truncate_value_strings(item, max)).collect())
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, item)| (key.clone(), truncate_value_strings(item, max)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn duration_between(value: &Value, start_key: &str, end_key: &str) -> Option<i64> {
+    let start = value.get(start_key).and_then(Value::as_i64)?;
+    let end = value.get(end_key).and_then(Value::as_i64)?;
+    (end >= start).then_some(end - start)
+}
+
+fn flow_call(call: &Value) -> Value {
+    if !call.is_object() {
+        return call.clone();
+    }
+    let mut out = serde_json::Map::new();
+    for field in [
+        "step",
+        "plugin",
+        "plugin_uuid",
+        "plugins_type",
+        "taskflow",
+        "callback",
+        "callbacks",
+        "prompt",
+        "status",
+        "error",
+        "start_time",
+        "end_time",
+    ] {
+        if let Some(value) = call.get(field) {
+            let value = match value {
+                Value::String(text) if field == "prompt" || field == "error" => {
+                    Value::String(truncate_chars(text, FLOW_SHORT_LIMIT))
+                }
+                other => other.clone(),
+            };
+            out.insert(field.to_string(), value);
+        }
+    }
+    if let Some(duration) = duration_between(call, "start_time", "end_time") {
+        out.insert("duration_ms".to_string(), json!(duration));
+    }
+    if let Some(params) = call.get("params") {
+        out.insert(
+            "params".to_string(),
+            truncate_value_strings(params, FLOW_SHORT_LIMIT),
+        );
+    }
+    if let Some(response) = call.get("response") {
+        out.insert(
+            "response".to_string(),
+            truncate_value_strings(response, FLOW_TEXT_LIMIT),
+        );
+    }
+    Value::Object(out)
+}
+
+fn flow_stage(key: &str, stage: &Value) -> Option<Value> {
+    if !stage.is_object() {
+        return None;
+    }
+    let mut out = serde_json::Map::new();
+    out.insert("key".to_string(), Value::String(key.to_string()));
+    for field in ["status", "start_time", "end_time"] {
+        if let Some(value) = stage.get(field) {
+            out.insert(field.to_string(), value.clone());
+        }
+    }
+    if let Some(duration) = duration_between(stage, "start_time", "end_time") {
+        out.insert("duration_ms".to_string(), json!(duration));
+    }
+    if let Some(input) = stage.get("input") {
+        out.insert(
+            "input".to_string(),
+            truncate_value_strings(input, FLOW_SHORT_LIMIT),
+        );
+    }
+    for field in ["prompts", "inputs", "outputs"] {
+        if let Some(value) = stage.get(field) {
+            out.insert(
+                field.to_string(),
+                truncate_value_strings(value, FLOW_TEXT_LIMIT),
+            );
+        }
+    }
+    if let Some(calls) = stage.get("calls").and_then(Value::as_array) {
+        out.insert(
+            "calls".to_string(),
+            Value::Array(calls.iter().map(flow_call).collect()),
+        );
+    }
+    Some(Value::Object(out))
+}
+
+/// 从轮次记录生成展示用流程摘要（think → plugins → reply）。
+fn round_flow(doc: &Value) -> Option<Value> {
+    let round = doc.get("content")?.as_array()?.first()?;
+    let mut stages = Vec::new();
+    for key in ["think", "plugins", "reply"] {
+        if let Some(stage) = round.get(key).and_then(|stage| flow_stage(key, stage)) {
+            stages.push(stage);
+        }
+    }
+    if stages.is_empty() {
+        return None;
+    }
+    let mut flow = serde_json::Map::new();
+    flow.insert(
+        "status".to_string(),
+        doc.get("status").cloned().unwrap_or_else(|| json!("ok")),
+    );
+    let start = stages
+        .iter()
+        .filter_map(|stage| stage.get("start_time").and_then(Value::as_i64))
+        .min();
+    let end = stages
+        .iter()
+        .filter_map(|stage| stage.get("end_time").and_then(Value::as_i64))
+        .max();
+    if let (Some(start), Some(end)) = (start, end) {
+        if end >= start {
+            flow.insert("start_time".to_string(), json!(start));
+            flow.insert("end_time".to_string(), json!(end));
+            flow.insert("duration_ms".to_string(), json!(end - start));
+        }
+    }
+    flow.insert("stages".to_string(), Value::Array(stages));
+    Some(Value::Object(flow))
+}
+
 /// 把存储文档转换为展示用聊天消息（保持原文档的 `seq` / `_id`，便于分页游标不变）：
-/// - 轮次记录（含 `user` 字段、无 `role`）→ `role = "user"`，正文为 `user.content`；
+/// - 轮次记录（含 `user` 字段、无 `role`）→ `role = "user"`，正文优先取
+///   `user.display`，否则取 `user.content`；
 /// - 普通 `user` / `assistant` 消息 → 保留正文文本；
 /// - 阶段消息（`think` / `plugins` / `reply`）与无法识别的记录 → 不展示（返回 None）。
 fn to_display_message(mut doc: Value) -> Option<Value> {
@@ -225,6 +386,12 @@ fn to_display_message(mut doc: Value) -> Option<Value> {
                 Some(other) => other.to_string(),
                 None => String::new(),
             };
+            // 历史数据兼容：assistant 内容是插件/模型的 JSON 信封时只展示 outputs。
+            let text = if role.as_deref() == Some("assistant") {
+                crate::utils::reply::normalize_content(&text)
+            } else {
+                text
+            };
             if let Some(obj) = doc.as_object_mut() {
                 obj.insert("content".to_string(), Value::String(text));
                 obj.insert("content_html".to_string(), Value::String(String::new()));
@@ -234,14 +401,20 @@ fn to_display_message(mut doc: Value) -> Option<Value> {
         // 过程阶段（思考 / 插件 / 回复）与其它未知角色不进入聊天消息列表。
         Some(_) => None,
         None => {
-            let user_content = doc
-                .get("user")
-                .and_then(|user| user.get("content"))
+            let user = doc.get("user")?;
+            let display_content = user
+                .get("display")
                 .and_then(Value::as_str)
-                .map(str::to_string)?;
-            let files = doc
-                .get("user")
-                .and_then(|user| user.get("files"))
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_string);
+            let user_content = display_content.or_else(|| {
+                user.get("content")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })?;
+            let files = user
+                .get("files")
                 .cloned()
                 .unwrap_or_else(|| json!([]));
             if let Some(obj) = doc.as_object_mut() {
@@ -249,13 +422,66 @@ fn to_display_message(mut doc: Value) -> Option<Value> {
                 obj.insert("content".to_string(), Value::String(user_content));
                 obj.insert("content_html".to_string(), Value::String(String::new()));
                 obj.insert("files".to_string(), files);
-                // 列表不返回轮次内部的流程数据（sys 最终回答由随后的 assistant 消息提供）。
+                // 列表不返回轮次内部的流程数据（`flow` 摘要单独附加）。
                 obj.remove("user");
                 obj.remove("sys");
             }
             Some(doc)
         }
     }
+}
+
+/// 将全部存储文档转换为展示消息，并把轮次流程摘要附加到对应的 assistant 消息
+/// （没有 assistant 时回退到该轮 user 消息）。
+fn display_messages(all: Vec<Value>) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let mut pending_flow: Option<Value> = None;
+    let mut pending_user_index: Option<usize> = None;
+
+    for doc in all {
+        let role = doc
+            .get("role")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let flow = if role.is_none() {
+            round_flow(&doc)
+        } else {
+            None
+        };
+        let Some(mut display) = to_display_message(doc) else {
+            continue;
+        };
+        if role.as_deref() == Some("assistant") {
+            if let Some(flow) = pending_flow.take() {
+                display["flow"] = flow;
+            }
+            pending_user_index = None;
+        } else {
+            if let Some(flow) = flow {
+                pending_flow = Some(flow);
+                pending_user_index = Some(out.len());
+            } else {
+                if let Some(flow) = pending_flow.take() {
+                    if let Some(index) = pending_user_index {
+                        if let Some(item) = out.get_mut(index) {
+                            item["flow"] = flow;
+                        }
+                    }
+                }
+                pending_user_index = None;
+            }
+        }
+        out.push(display);
+    }
+
+    if let Some(flow) = pending_flow {
+        if let Some(index) = pending_user_index {
+            if let Some(item) = out.get_mut(index) {
+                item["flow"] = flow;
+            }
+        }
+    }
+    out
 }
 
 /// 读取某对话的 user / assistant 上下文（按 seq 升序）。
@@ -315,7 +541,7 @@ pub fn message_history(uuid: &str) -> Result<Vec<Value>> {
             }
         }
     }
-    println!("[message] history: uuid={}, count={}", uuid, history.len());
+    
     Ok(history)
 }
 
@@ -326,19 +552,14 @@ pub fn list_messages(
     after_id: Option<i64>,
     limit: Option<i64>,
 ) -> Result<Value> {
-    println!(
-        "[message] list: uuid={}, before_id={:?}, after_id={:?}, limit={:?}",
-        uuid, before_id, after_id, limit
-    );
+    
     if !is_valid_uuid(uuid) {
         bail!("非法 uuid: {}", uuid);
     }
     let limit = limit.unwrap_or(DEFAULT_MSG_LIMIT).clamp(1, MAX_MSG_LIMIT);
-    // 仅展示对话消息（user / assistant）；轮次记录还原为 user，阶段消息不展示。
-    let all: Vec<Value> = query_all_messages(uuid)?
-        .into_iter()
-        .filter_map(to_display_message)
-        .collect();
+    // 仅展示对话消息（user / assistant）；轮次记录还原为 user，阶段消息不展示，
+    // 轮次流程摘要（think / plugins / reply）附加到对应的 assistant 消息上。
+    let all: Vec<Value> = display_messages(query_all_messages(uuid)?);
 
     let seq_of = |m: &Value| as_i64(m.get("seq"), 0);
     let has_more_before;
@@ -374,13 +595,7 @@ pub fn list_messages(
         .and_then(|r| r.get("id"))
         .and_then(Value::as_i64);
 
-    println!(
-        "[message] list 完成: uuid={}, count={}, first_id={:?}, last_id={:?}",
-        uuid,
-        list.len(),
-        first_id,
-        last_id
-    );
+    
     Ok(json!({
         "list": list,
         "limit": limit,
@@ -391,14 +606,3 @@ pub fn list_messages(
     }))
 }
 
-fn preview(value: &str, max: usize) -> String {
-    let mut out = String::new();
-    for (index, ch) in value.chars().enumerate() {
-        if index >= max {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-    }
-    out
-}

@@ -56,6 +56,8 @@ pub const COLLECTION_PLUGIN: &str = "plugin";
 pub const COLLECTION_PROMPT: &str = "prompt";
 /// 聊天插件集合（chat 分类插件）。
 pub const COLLECTION_CHAT_PLUGINS: &str = "chat_plugins";
+/// 系统插件集合；chat_plugins 阶段同时检索，避免 device_ops 等系统插件无法被文字匹配到。
+pub const COLLECTION_SYS_PLUGINS: &str = "sys_plugins";
 
 /// 默认相关度阈值；低于该分数的检索结果不视为命中。
 pub const DEFAULT_MATCH_MIN_SCORE: f64 = 0.35;
@@ -106,7 +108,7 @@ fn ensure_library() -> Result<&'static Library> {
         .with_context(|| format!("加载 {} 失败", KV_LIB_PATH))?;
     // 并发初始化时另一个线程可能先 set 成功；此时用已注册的实例。
     if KV_LIB.set(lib).is_ok() {
-        println!("[kv_lib] 加载 {} 成功", KV_LIB_PATH);
+        
     }
     KV_LIB.get().context("kv_lib 库未初始化")
 }
@@ -126,7 +128,7 @@ pub fn check_ret(symbol: &str, ret: c_int, buf_size: usize) -> Result<()> {
 /// 纯函数，便于单测。业务错误（`code != 200`）转为 [`KvError`]。
 pub fn parse_response(symbol: &str, out: &str) -> Result<Value> {
     if out.trim().is_empty() {
-        println!("[kv] {} 返回空", symbol);
+        
         bail!("kv_lib {} 返回空", symbol);
     }
 
@@ -134,7 +136,7 @@ pub fn parse_response(symbol: &str, out: &str) -> Result<Value> {
         .with_context(|| format!("kv_lib {} 响应解析失败: {}", symbol, out))?;
 
     let code = value.get("code").and_then(Value::as_i64).unwrap_or(-1);
-    println!("[kv] {} 响应 code={}", symbol, code);
+    
     if code != 200 {
         let msg = value
             .get("msg")
@@ -183,11 +185,7 @@ pub fn call_ffi(symbol: &str, request: &Value) -> Result<Value> {
 fn call_ffi_with_size(symbol: &str, request: &Value, buf_size: usize) -> Result<Value> {
     let name = ffi_symbol(symbol);
     let body = request.to_string();
-    println!(
-        "[kv] call_ffi: symbol={}, request={:?}",
-        name,
-        preview(&body, 300)
-    );
+    
 
     let lib = ensure_library()?;
     // SAFETY: kv_lib 的导出函数都是 `extern "C" fn(*const c_char, *mut c_char) -> c_int`。
@@ -459,20 +457,33 @@ pub fn search_plugins(query: &str, top_k: i64) -> Result<Vec<Value>> {
 
 /// 在 `chat_plugins` 集合中检索聊天插件，返回候选列表。
 ///
+/// 同时检索 `sys_plugins` 集合，按 `score` 合并排序取 Top K，使
+/// `device_ops` 等系统插件也能参与 chatllm 的文字匹配。
 /// 集合不存在时返回空列表，由插件安装流程负责建库和写入记录。
 pub fn search_chat_plugins(query: &str, top_k: i64) -> Result<Vec<Value>> {
-    println!(
-        "[kv] search_chat_plugins: query={:?}, top_k={}",
-        preview(query, 200),
-        top_k
-    );
-    match search_hits(COLLECTION_CHAT_PLUGINS, query, top_k) {
-        Ok(list) => {
-            println!("[kv] search_chat_plugins 命中 {} 条", list.len());
-            Ok(list)
-        }
+    
+    let mut list = search_optional_hits(COLLECTION_CHAT_PLUGINS, query, top_k)?;
+    let sys = search_optional_hits(COLLECTION_SYS_PLUGINS, query, top_k)?;
+    if !sys.is_empty() {
+        list.extend(sys);
+        list.sort_by(|a, b| {
+            let left = a.get("score").and_then(Value::as_f64).unwrap_or(0.0);
+            let right = b.get("score").and_then(Value::as_f64).unwrap_or(0.0);
+            right.partial_cmp(&left).unwrap_or(std::cmp::Ordering::Equal)
+        });
+    }
+    let limit = top_k.max(1) as usize;
+    list.truncate(limit);
+    
+    Ok(list)
+}
+
+/// 在集合中检索；集合不存在时返回空列表。
+fn search_optional_hits(collection: &str, query: &str, top_k: i64) -> Result<Vec<Value>> {
+    match search_hits(collection, query, top_k) {
+        Ok(list) => Ok(list),
         Err(error) if is_error_code(&error, CODE_COLLECTION_NOT_FOUND) => {
-            println!("[kv] chat_plugins 集合不存在，返回空结果");
+            
             Ok(Vec::new())
         }
         Err(error) => Err(error),

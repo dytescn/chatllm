@@ -26,7 +26,7 @@ pub fn skills_for(plugin_uuid: Option<&str>, plugin_name: Option<&str>) -> Optio
             Some(100),
         ) {
             Ok(items) => docs = items,
-            Err(error) => println!("[skills] 查询失败: {:#}", error),
+            Err(_) => {},
         }
     }
 
@@ -46,7 +46,7 @@ pub fn skills_for(plugin_uuid: Option<&str>, plugin_name: Option<&str>) -> Optio
                         break;
                     }
                     Ok(_) => {}
-                    Err(error) => println!("[skills] 查询失败: {:#}", error),
+                    Err(_) => {},
                 }
             }
         }
@@ -61,10 +61,10 @@ pub fn skills_for(plugin_uuid: Option<&str>, plugin_name: Option<&str>) -> Optio
         .join("\n\n");
 
     if content.is_empty() {
-        println!("[skills] 未找到: uuid={:?}, name={:?}", uuid, name);
+        
         None
     } else {
-        println!("[skills] 读取成功: {} chars", content.len());
+        
         Some(content)
     }
 }

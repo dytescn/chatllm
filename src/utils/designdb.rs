@@ -47,7 +47,7 @@ fn ensure_library() -> Result<&'static Library> {
     let lib = unsafe { Library::new(DESIGNDB_LIB) }
         .with_context(|| format!("加载 {} 失败", DESIGNDB_LIB))?;
     let _ = LIB.set(lib);
-    println!("[designdb] 加载 {} 成功", DESIGNDB_LIB);
+    
     LIB.get().context("designdb 库未初始化")
 }
 
@@ -106,11 +106,7 @@ fn delete_fn() -> Result<FfiFn> {
 }
 
 fn call(function: FfiFn, req: Value) -> Result<Value> {
-    println!(
-        "[designdb] call: path={:?}, collection={:?}",
-        req.get("path").and_then(Value::as_str),
-        req.get("collection").and_then(Value::as_str)
-    );
+    
     let req_c = CString::new(req.to_string()).context("designdb 请求 JSON 含 \\0")?;
     let mut out_buf = vec![0u8; OUT_BUF_SIZE];
     let ret = unsafe { function(req_c.as_ptr(), out_buf.as_mut_ptr() as *mut c_char) };
@@ -127,7 +123,7 @@ fn call(function: FfiFn, req: Value) -> Result<Value> {
         .with_context(|| format!("designdb 响应解析失败: {}", out_str))?;
 
     let code = value.get("code").and_then(Value::as_i64).unwrap_or(-1);
-    println!("[designdb] call 响应 code={}", code);
+    
     if code != 200 && code != 0 {
         let msg = value
             .get("msg")
@@ -148,10 +144,7 @@ fn data_of(value: &Value) -> Value {
 /// designdb 的 `post_db_create` 对已存在的集合静默成功；业务侧通常无需显式调用，
 /// 由 `insert` 自动建集合，保留入口便于初始化脚本与测试。
 pub fn create(path: &str, collection: &str) -> Result<()> {
-    println!(
-        "[designdb] create: path={:?}, collection={:?}",
-        path, collection
-    );
+    
     let req = json!({
         "path": path,
         "collection": collection,
@@ -168,10 +161,7 @@ pub fn query(
     skip: Option<u64>,
     limit: Option<u64>,
 ) -> Result<Vec<Value>> {
-    println!(
-        "[designdb] query: path={:?}, collection={:?}, skip={:?}, limit={:?}",
-        path, collection, skip, limit
-    );
+    
     let mut req = json!({
         "path": path,
         "collection": collection,
@@ -229,15 +219,12 @@ pub fn query_all(
 /// 是否存在匹配文档（最多读 1 条）。
 pub fn exists(path: &str, collection: &str, filter: Option<Value>) -> Result<bool> {
     let found = !query(path, collection, filter, None, None, Some(1))?.is_empty();
-    println!("[designdb] exists: {} -> {}", collection, found);
+    
     Ok(found)
 }
 
 pub fn insert(path: &str, collection: &str, doc: Value) -> Result<()> {
-    println!(
-        "[designdb] insert: path={:?}, collection={:?}",
-        path, collection
-    );
+    
     let req = json!({
         "path": path,
         "collection": collection,
@@ -248,10 +235,7 @@ pub fn insert(path: &str, collection: &str, doc: Value) -> Result<()> {
 }
 
 pub fn update(path: &str, collection: &str, filter: Option<Value>, update: Value) -> Result<()> {
-    println!(
-        "[designdb] update: path={:?}, collection={:?}",
-        path, collection
-    );
+    
     let mut req = json!({
         "path": path,
         "collection": collection,
@@ -265,10 +249,7 @@ pub fn update(path: &str, collection: &str, filter: Option<Value>, update: Value
 }
 
 pub fn delete(path: &str, collection: &str, filter: Option<Value>) -> Result<()> {
-    println!(
-        "[designdb] delete: path={:?}, collection={:?}",
-        path, collection
-    );
+    
     let mut req = json!({
         "path": path,
         "collection": collection,

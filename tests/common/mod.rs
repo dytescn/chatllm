@@ -31,7 +31,7 @@ const KV_LIB: &str = "kv_lib.dylib";
 
 /// 缺少依赖时默认让测试失败，避免“静默 ok”。
 /// 需要宽容模式时设置 `CHATLLM_TEST_ALLOW_SKIP=1`。
-fn require_env(path: &Path, what: &str) -> bool {
+fn require_env(path: &Path, _what: &str) -> bool {
     if path.is_file() {
         return true;
     }
@@ -40,7 +40,7 @@ fn require_env(path: &Path, what: &str) -> bool {
         path.display()
     );
     if std::env::var("CHATLLM_TEST_ALLOW_SKIP").as_deref() == Ok("1") {
-        eprintln!("跳过 {what}：{message}");
+        
         false
     } else {
         panic!("{message}");
@@ -119,9 +119,7 @@ fn prepare_dialogue_db() {
     }
 }
 
-pub fn skip(reason: &str) {
-    eprintln!("跳过 {reason}");
-}
+pub fn skip(_reason: &str) {}
 
 /// 调用一个 FFI 接口，打印请求与响应，返回解析后的响应 JSON。
 pub fn call(entry: extern "C" fn(*const c_char, *mut c_char) -> c_int, body: &str) -> Value {
@@ -131,9 +129,9 @@ pub fn call(entry: extern "C" fn(*const c_char, *mut c_char) -> c_int, body: &st
     let out = unsafe { CStr::from_ptr(out.as_ptr()) }
         .to_string_lossy()
         .into_owned();
-    println!("request : {}", body);
-    println!("rc      : {}", rc);
-    println!("response: {}", out);
+    
+    
+    
     assert_eq!(rc, 0);
     serde_json::from_str(&out).expect("响应不是合法 JSON")
 }

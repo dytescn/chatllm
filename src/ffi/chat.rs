@@ -111,11 +111,13 @@ pub extern "C" fn post_message(json_in: *const c_char, json_out: *mut c_char) ->
 
     let dialogue = ChatDialogue {
         uuid: req.uuid,
+        plugin_uuid: req.plugin_uuid,
         content: req.prompt,
         title: req.title,
         show_status: req.show_status,
         files: req.files,
         skip_plugins: req.skip_plugins,
+        display_prompt: req.display_prompt,
     };
     match crate::utils::chat::chat_message(&dialogue) {
         Ok(data) => write_success(json_out, "success", data),

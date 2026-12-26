@@ -1,37 +1,50 @@
 {
-  "name": "chatllm",
-  "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8",
-  "version": "0.2.15",
-  "description": "system for ai chat",
-  "keywords": [
-    "chat",
-    "ai",
-    "llm",
-    "system"
-  ],
   "author": "funxdata",
-  "type": "sys",
   "dependencies-sys": {
     "database": "1.0.6",
     "designdb": "1.0.4",
     "kv_lib": "0.1.5",
     "plugin_lib": "1.1.0"
   },
-  "platform-exports": {
-    "windows": {
-      "./target/release/chatllm.dll": "chatllm.dll",
-      "./setup.json": "setup.json"
-    },
-    "linux": {
-      "./target/release/libchatllm.so": "chatllm.so",
-      "./setup.json": "setup.json"
-    },
-    "macos": {
-      "./target/release/libchatllm.dylib": "chatllm.dylib",
-      "./setup.json": "setup.json"
-    }
-  },
+  "description": "system for ai chat",
   "init": [
     "./setup.json"
-  ]
+  ],
+  "keywords": [
+    "chat",
+    "ai",
+    "llm",
+    "system"
+  ],
+  "name": "chatllm",
+  "platform-exports": {
+    "windows_x64": {
+      "./setup.json": "setup.json",
+      "./target/release/chatllm.dll": "chatllm.dll",
+      "./mcp.json": "mcp.json"
+    },
+    "linux_x64": {
+      "./setup.json": "setup.json",
+      "./target/release/libchatllm.so": "chatllm.so",
+      "./mcp.json": "mcp.json"
+    },
+    "linux_arm64": {
+      "./setup.json": "setup.json",
+      "./target/release/libchatllm.so": "chatllm.alib",
+      "./mcp.json": "mcp.json"
+    },
+    "macos_x64": {
+      "./setup.json": "setup.json",
+      "./target/release/libchatllm.dylib": "chatllm.dylib",
+      "./mcp.json": "mcp.json"
+    },
+    "macos_arm64": {
+      "./setup.json": "setup.json",
+      "./target/release/libchatllm.dylib": "chatllm.dylib",
+      "./mcp.json": "mcp.json"
+    }
+  },
+  "type": "sys",
+  "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8",
+  "version": "0.2.17"
 }

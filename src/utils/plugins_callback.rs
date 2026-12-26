@@ -64,7 +64,7 @@ fn plugin_library(plugin: &str) -> Result<Arc<Library>> {
         .into_iter()
         .find(|path| path.exists())
         .with_context(|| format!("找不到插件 {plugin}（./plugins/{plugin}/ 或 ./libary/）"))?;
-    println!("[plugins_callback] 插件路径: {}", path.display());
+    
     // SAFETY: 按安装约定加载受信任的插件动态库。
     let lib = Arc::new(
         unsafe { Library::new(&path) }
@@ -164,7 +164,7 @@ pub fn parse_plugin_response(plugin: &str, out: &str) -> Result<Value> {
                 .get("msg")
                 .and_then(Value::as_str)
                 .unwrap_or("unknown");
-            println!("[plugins_callback] 插件错误: code={}, msg={}", code, msg);
+            
             bail!("插件 {} 错误 (code={}): {}", plugin, code, msg);
         }
     } else if value.get("ok").and_then(Value::as_bool) == Some(false) {
@@ -173,7 +173,7 @@ pub fn parse_plugin_response(plugin: &str, out: &str) -> Result<Value> {
             .and_then(Value::as_str)
             .or_else(|| value.get("error").and_then(Value::as_str))
             .unwrap_or("unknown");
-        println!("[plugins_callback] 插件错误: ok=false, msg={}", msg);
+        
         bail!("插件 {} 错误: {}", plugin, msg);
     }
 
@@ -192,10 +192,7 @@ fn plugin_entry<'a>(
         Ok(function) => Ok(function),
         // 兼容旧 scan 记录：ffi_symbol 可能是 mcp tool 名，而插件实际入口是 post_chat。
         Err(first) if symbol != DEFAULT_SYMBOL => {
-            println!(
-                "[plugins_callback] dlsym {} 失败，回退 post_chat: {}",
-                entry, first
-            );
+            
             unsafe { lib.get::<FfiFn>(b"post_chat") }.with_context(|| {
                 format!("dlsym {} / post_chat 失败（{}）: {}", entry, plugin, first)
             })
@@ -209,10 +206,7 @@ fn invoke_plugin(plugin: &str, symbol: &str, request: &Value) -> Result<Value> {
     // 重入保护：插件回调 chatllm 时不允许再次进入插件调用。
     let _guard = PluginCallGuard::enter()?;
     let body = request.to_string();
-    println!(
-        "[plugins_callback] invoke: plugin={:?}, symbol={:?}, request={:?}",
-        plugin, symbol, body
-    );
+    
 
     let lib = plugin_library(plugin)?;
     let function = plugin_entry(&lib, plugin, symbol)?;
@@ -221,12 +215,12 @@ fn invoke_plugin(plugin: &str, symbol: &str, request: &Value) -> Result<Value> {
     let mut out = vec![0u8; OUT_BUF_SIZE];
     // SAFETY: 请求与输出缓冲区生命周期覆盖整个调用。
     let ret = unsafe { function(req.as_ptr(), out.as_mut_ptr() as *mut c_char) };
-    println!("[plugins_callback] 插件 FFI 返回: {}", ret);
+    
     check_plugin_ret(plugin, ret)?;
 
     let out = unsafe { CStr::from_ptr(out.as_ptr() as *const c_char) }
         .to_str()
         .context("插件响应非 UTF-8")?;
-    println!("[plugins_callback] 插件原始响应: {:?}", out);
+    
     parse_plugin_response(plugin, out)
 }

@@ -67,7 +67,7 @@ fn system_prompt_column_exists() -> Result<bool> {
         .and_then(Value::as_i64)
         .unwrap_or(0);
     if count == 0 {
-        println!("[dialogue] ensure_schema: 缺少列 system_prompt");
+        
     }
     Ok(count > 0)
 }
@@ -170,13 +170,7 @@ pub fn create_dialogue_with(
     show_status: i64,
     system_prompt: Option<&str>,
 ) -> Result<String> {
-    println!(
-        "[dialogue] create: id={:?}, title={:?}, show_status={}, system={}",
-        id,
-        title,
-        show_status,
-        system_prompt.is_some()
-    );
+    
     let uuid = match id {
         Some(id) => {
             if !valid_uuid(id) {
@@ -201,13 +195,13 @@ pub fn create_dialogue_with(
         system,
     );
     db_execute(DIALOGUE_DB, &sql).with_context(|| format!("插入对话 {} 失败", uuid))?;
-    println!("[dialogue] create 完成: {}", uuid);
+    
     Ok(uuid)
 }
 
 /// 写入对话的 system prompt（think 命中 skills 后由流程层调用）。
 pub fn update_system_prompt(id: &str, system_prompt: &str) -> Result<()> {
-    println!("[dialogue] update_system_prompt: id={}", id);
+    
     if !valid_uuid(id) {
         bail!("非法 uuid: {}", id);
     }
@@ -225,7 +219,7 @@ pub fn update_system_prompt(id: &str, system_prompt: &str) -> Result<()> {
 }
 
 pub fn get_dialogue(id: &str) -> Result<Option<Value>> {
-    println!("[dialogue] get: id={}", id);
+    
     if !valid_uuid(id) {
         bail!("非法 uuid: {}", id);
     }
@@ -235,15 +229,22 @@ pub fn get_dialogue(id: &str) -> Result<Option<Value>> {
         &format!("SELECT * FROM dialogue WHERE id = {} LIMIT 1", esc(id)),
     )?;
     let found = rows.into_iter().next().map(normalize_dialogue_row);
-    println!("[dialogue] get 完成: id={}, found={}", id, found.is_some());
+    
     Ok(found)
 }
 
+/// 读取对话已保存的 `system_prompt`；对话不存在或为空时返回 `None`。
+pub fn system_prompt(id: &str) -> Option<String> {
+    let row = get_dialogue(id).ok().flatten()?;
+    row.get("system_prompt")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
+}
+
 pub fn list_dialogue(page: Option<i64>, page_size: Option<i64>) -> Result<Value> {
-    println!(
-        "[dialogue] list: page={:?}, page_size={:?}",
-        page, page_size
-    );
+    
     let page = dialogue_page(page, page_size);
     let where_clause = "is_archived = 0 AND show_status != 2";
     let total = query_total(where_clause)?;
@@ -261,10 +262,7 @@ pub fn list_dialogue(page: Option<i64>, page_size: Option<i64>) -> Result<Value>
 }
 
 pub fn search_dialogue(keyword: &str, page: Option<i64>, page_size: Option<i64>) -> Result<Value> {
-    println!(
-        "[dialogue] search: keyword={:?}, page={:?}, page_size={:?}",
-        keyword, page, page_size
-    );
+    
     let page = dialogue_page(page, page_size);
     let needle = keyword.trim();
     if needle.is_empty() {
@@ -300,7 +298,7 @@ pub struct DialoguePatch<'a> {
 }
 
 pub fn update_dialogue(id: &str, p: &DialoguePatch<'_>) -> Result<()> {
-    println!("[dialogue] update: id={}", id);
+    
     if !valid_uuid(id) {
         bail!("非法 uuid: {}", id);
     }
@@ -336,7 +334,7 @@ pub fn update_dialogue(id: &str, p: &DialoguePatch<'_>) -> Result<()> {
 
 /// 删除对话及其全部消息（先删消息库，再删索引）。
 pub fn delete_dialogue(id: &str) -> Result<()> {
-    println!("[dialogue] delete: id={}", id);
+    
     if !valid_uuid(id) {
         bail!("非法 uuid: {}", id);
     }
@@ -356,10 +354,7 @@ pub fn query_dialogue(
     page: Option<i64>,
     page_size: Option<i64>,
 ) -> Result<Value> {
-    println!(
-        "[dialogue] query: keyword={:?}, page={:?}, page_size={:?}",
-        keyword, page, page_size
-    );
+    
     match keyword.map(str::trim).filter(|s| !s.is_empty()) {
         Some(keyword) => search_dialogue(keyword, page, page_size),
         None => list_dialogue(page, page_size),
@@ -374,10 +369,7 @@ pub fn update_chat(
     is_pinned: Option<i64>,
     is_archived: Option<i64>,
 ) -> Result<String, ChatError> {
-    println!(
-        "[dialogue] update_chat: uuid={:?}, title={:?}, show_status={:?}, pinned={:?}, archived={:?}",
-        uuid, title, show_status, is_pinned, is_archived
-    );
+    
     let id = uuid
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -405,10 +397,7 @@ pub fn dialogue_detail(
     after_id: Option<i64>,
     limit: Option<i64>,
 ) -> Result<Value, ChatError> {
-    println!(
-        "[dialogue] detail: uuid={}, before_id={:?}, after_id={:?}, limit={:?}",
-        uuid, before_id, after_id, limit
-    );
+    
     if !valid_uuid(uuid) {
         return Err(ChatError::InvalidUuid(uuid.to_string()));
     }
@@ -434,17 +423,6 @@ pub fn new_title(title: Option<&str>, prompt: &str) -> String {
 }
 
 /// 截断长文本，避免日志刷屏。
-fn preview(value: &str, max: usize) -> String {
-    let mut out = String::new();
-    for (index, ch) in value.chars().enumerate() {
-        if index >= max {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-    }
-    out
-}
 
 /// 新建或续聊对话，并把 `prompt` 写成一条 user 消息，返回 `(uuid, created)`。
 ///
@@ -462,15 +440,7 @@ pub fn open_dialogue(
     show_status: Option<i64>,
     system_prompt: Option<&str>,
 ) -> Result<(String, bool), ChatError> {
-    println!(
-        "[dialogue] open_dialogue: prompt={:?}, uuid={:?}, plugin_uuid={:?}, title={:?}, show_status={:?}, system={}",
-        preview(prompt, 200),
-        uuid,
-        plugin_uuid,
-        title,
-        show_status,
-        system_prompt.is_some()
-    );
+    
     let (uuid, created) = match uuid.map(str::trim).filter(|s| !s.is_empty()) {
         Some(id) => {
             if !valid_uuid(id) {
@@ -517,10 +487,7 @@ pub fn open_dialogue(
 
     message::append_message(&uuid, "user", prompt).map_err(|e| ChatError::Append(e.to_string()))?;
 
-    println!(
-        "[dialogue] open_dialogue 完成: uuid={}, created={}",
-        uuid, created
-    );
+    
     Ok((uuid, created))
 }
 

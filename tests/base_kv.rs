@@ -11,7 +11,7 @@ fn kv_collection_list_works() {
     }
 
     let data = collection_list(None, None).expect("kv_collection list 失败");
-    println!("collections: {}", data);
+    
     assert!(!data.is_null(), "list 应返回 data");
 }
 
@@ -28,10 +28,10 @@ fn kv_collection_put_and_stats() {
         ..Default::default()
     };
     let put = collection_put("chatllm_test", &spec).expect("kv_collection put 失败");
-    println!("put: {}", put);
+    
     assert!(!put.is_null(), "put 应返回 data");
 
     let stats_value = stats(Some("chatllm_test")).expect("kv_collection stats 失败");
-    println!("stats: {}", stats_value);
+    
     assert!(!stats_value.is_null(), "stats 应返回 data");
 }

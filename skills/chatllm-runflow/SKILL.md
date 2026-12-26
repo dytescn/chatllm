@@ -50,10 +50,15 @@ chat
 
 ## 3. think
 
-- 用默认分类关键词 `base` 检索 `chat_think`，`min_score = 1.0`；
+- 先按用户输入检索 `chat_think`（阈值 `kv::match_min_score()`，默认 `0.35`），可配置多条
+  模拟对话条目；未命中回退默认分类关键词 `base`（`min_score = 0.99`）；
+- 命中记录可从 `meta.prompts` / `meta.outputs`（或 `value` JSON）配置模拟对话的
+  `prompts` 与 `outputs`；有 `plugins_uid` / `plugin_uuid` 时继续回调插件覆盖结果；
 - 命中插件后请求 `{ "prompt": "<用户文本>", "prompts": [], "outputs": [] }`；
 - 插件响应优先读取 `data.prompts` / `data.outputs`，旧插件只返回 `data.content`
   时作为单条 output；
+- 插件返回 `data.blocked = true`（如 `think_safety_call` 安全拦截）时，`run` 记录
+  `blocked` 文案，`run_flow` 跳过 plugins 与云模型，直接把拦截文案作为回复；
 - `run` 返回 `prompts[]` / `outputs[]` 与起止时间，检索失败时 `status = "error"`，
   未命中为 `skipped`，不中断对话；
 - 技能从 designplugin_lib 的 `skills` 集合按 `plugin_uuid` / `_id` / `name`

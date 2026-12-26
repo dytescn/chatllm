@@ -117,6 +117,10 @@ fn post_message_round_contains_all_phases() {
         "assistant 消息应包含最终回答"
     );
     assert!(
+        list[1]["flow"]["stages"].is_array(),
+        "assistant 消息应包含轮次流程摘要"
+    );
+    assert!(
         list.iter()
             .all(|row| row.get("user").is_none() && row.get("sys").is_none()),
         "列表不应返回轮次内部数据"

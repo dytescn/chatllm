@@ -47,17 +47,44 @@ pub struct Reply {
     pub resource_hit: bool,
 }
 
+/// 从插件 / 模型返回的 JSON 信封里提取要展示的内容。
+///
+/// 支持 `{"data":{"outputs":[...]}}` 与 `{"outputs":[...]}`：
+/// 只保留 `outputs` 中的非空文本，多条用空行拼接。
+pub fn extract_outputs(content: &str) -> Option<String> {
+    let trimmed = content.trim();
+    if !(trimmed.starts_with('{') && trimmed.ends_with('}')) {
+        return None;
+    }
+    let value: Value = serde_json::from_str(trimmed).ok()?;
+    let data = value.get("data").unwrap_or(&value);
+    let outputs = data
+        .get("outputs")
+        .or_else(|| value.get("outputs"))
+        .and_then(Value::as_array)?;
+    let texts: Vec<&str> = outputs
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .collect();
+    if texts.is_empty() {
+        return None;
+    }
+    Some(texts.join("\n\n"))
+}
+
+/// 规范化回复内容：JSON 信封只展示 `outputs` 内容，其它原样返回。
+pub fn normalize_content(content: &str) -> String {
+    extract_outputs(content).unwrap_or_else(|| content.to_string())
+}
+
 impl Reply {
     /// 从正文与可选思考内容构造。
     pub fn new(content: &str, think: Option<String>) -> Self {
-        let content = content.trim().to_string();
+        let content = normalize_content(content.trim()).trim().to_string();
         let html = String::new();
-        println!(
-            "[reply] Reply::new: content={:?}, html_len={}, think={:?}",
-            content,
-            html.len(),
-            think
-        );
+        
         Self {
             content,
             think,
@@ -82,10 +109,7 @@ impl Reply {
 
 /// 执行 reply 阶段：先尝试 `chat_reply`，未命中或失败时回退到上游结果。
 pub fn reply_run(result: Option<String>, input: &str) -> Reply {
-    println!(
-        "[reply] reply_run 输入: prompt={:?}, result={:?}",
-        input, result
-    );
+    
     let (content, resource_hit) = match result {
         Some(value) if !value.trim().is_empty() => {
             let (plugin_reply, resource_hit) = reply_with_plugin(&value);
@@ -96,7 +120,7 @@ pub fn reply_run(result: Option<String>, input: &str) -> Reply {
         }
         _ => (fallback(None, input), false),
     };
-    println!("[reply] 最终 content: {:?}", content);
+    
     let mut reply = Reply::new(&content, None);
     reply.resource_hit = resource_hit;
     reply
@@ -145,10 +169,7 @@ fn find_hit(input: &str, top_k: i64) -> Result<(Option<ReplyHit>, bool)> {
 
 /// 单次 `chat_reply` 检索。
 fn search_reply(query: &str, top_k: i64) -> Result<(Option<ReplyHit>, bool)> {
-    println!(
-        "[reply] find 输入: query={:?}, collection={}, top_k={}",
-        query, REPLY_COLLECTION, top_k
-    );
+    
     let data = kv::search(
         REPLY_COLLECTION,
         query,
@@ -158,18 +179,6 @@ fn search_reply(query: &str, top_k: i64) -> Result<(Option<ReplyHit>, bool)> {
         true,
     )?;
     let list = kv::take_list(data);
-    println!("[reply] chat_reply 返回 {} 条", list.len());
-    for (index, hit) in list.iter().enumerate() {
-        println!(
-            "[reply] hit[{}] key={:?}, value={:?}, meta={}",
-            index,
-            hit.get("key").and_then(Value::as_str),
-            hit.get("value").and_then(Value::as_str),
-            hit.get("meta")
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "null".to_string())
-        );
-    }
     let resource_hit = list.iter().any(is_resource_hit);
     Ok((list.first().and_then(parse_hit), resource_hit))
 }
@@ -187,12 +196,14 @@ fn parsed_value(hit: &Value) -> Option<Value> {
         .and_then(|text| serde_json::from_str::<Value>(text).ok())
 }
 
-/// 资源命中：有 plugin_name / kind，但没有 `plugins_uid`。
+/// 资源命中：有 plugin_name / kind，但没有 `plugins_uid` / `plugin_uuid`。
 pub fn is_resource_hit(hit: &Value) -> bool {
     let meta = hit.get("meta");
     let value = parsed_value(hit);
     let has_plugin = str_at(meta, "plugins_uid")
+        .or_else(|| str_at(meta, "plugin_uuid"))
         .or_else(|| str_at(value.as_ref(), "plugins_uid"))
+        .or_else(|| str_at(value.as_ref(), "plugin_uuid"))
         .is_some();
     let resource = str_at(meta, "plugin_name")
         .or_else(|| str_at(value.as_ref(), "plugin_name"))
@@ -201,13 +212,15 @@ pub fn is_resource_hit(hit: &Value) -> bool {
     !has_plugin && resource.is_some()
 }
 
-/// 解析命中记录；只取统一的 `plugins_uid`。
+/// 解析命中记录；`plugins_uid` 兼容 kv 同步写入的 `plugin_uuid`。
 pub fn parse_hit(hit: &Value) -> Option<ReplyHit> {
     let meta = hit.get("meta");
     let value = parsed_value(hit);
 
-    let plugins_uid =
-        str_at(meta, "plugins_uid").or_else(|| str_at(value.as_ref(), "plugins_uid"))?;
+    let plugins_uid = str_at(meta, "plugins_uid")
+        .or_else(|| str_at(meta, "plugin_uuid"))
+        .or_else(|| str_at(value.as_ref(), "plugins_uid"))
+        .or_else(|| str_at(value.as_ref(), "plugin_uuid"))?;
 
     Some(ReplyHit {
         plugins_uid: Some(plugins_uid),
@@ -218,23 +231,15 @@ pub fn parse_hit(hit: &Value) -> Option<ReplyHit> {
 fn reply_with_plugin(input: &str) -> (Option<Reply>, bool) {
     let (hit, resource_hit) = match find_hit(input, TOP_K) {
         Ok((Some(hit), resource_hit)) => (hit, resource_hit),
-        Ok((None, true)) => {
-            println!("[reply] chat_reply 资源命中但无插件，原样输出");
-            return (None, true);
-        }
-        Ok((None, false)) => {
-            println!("[reply] chat_reply 未命中");
-            return (None, false);
-        }
-        Err(error) => {
-            println!("[reply] chat_reply 检索失败: {:#}", error);
+        Ok((None, true)) => return (None, true),
+        Ok((None, false)) => return (None, false),
+        Err(_) => {
             return (None, false);
         }
     };
 
     let plugins_uid = hit.plugins_uid.as_deref();
     let Some(params) = plugins_uid.and_then(plugins_lib::plugin_params) else {
-        println!("[reply] 未找到 plugins_uid 对应的插件参数");
         return (None, resource_hit);
     };
 
@@ -242,24 +247,18 @@ fn reply_with_plugin(input: &str) -> (Option<Reply>, bool) {
 
     let content = match plugins_callback::call_plugin(&params.plugin, &params.ffi_symbol, input) {
         Ok(content) => content,
-        Err(error) => {
-            println!("[reply] 插件调用失败: {:#}", error);
+        Err(_) => {
             return (None, resource_hit);
         }
     };
 
     if content.trim().is_empty() {
-        println!("[reply] 插件返回空内容，原样输出");
         return (None, resource_hit);
     }
 
     if let Some(id) = dialogue_id.as_deref() {
-        if let Err(error) = message::append_message(id, "user", input) {
-            println!("[reply] 写入 user 消息失败: {:#}", error);
-        }
-        if let Err(error) = message::append_message(id, "assistant", &content) {
-            println!("[reply] 写入 assistant 消息失败: {:#}", error);
-        }
+        let _ = message::append_message(id, "user", input);
+        let _ = message::append_message(id, "assistant", &content);
     }
 
     let mut reply = Reply::new(&content, None);
@@ -276,23 +275,16 @@ fn ensure_dialogue(plugins_uid: Option<&str>, plugin_name: Option<&str>) -> Opti
     if let Some(id) = plugins_uid.map(str::trim).filter(|id| !id.is_empty()) {
         if dialogue::is_valid_uuid(id) {
             match dialogue::get_dialogue(id) {
-                Ok(Some(_)) => {
-                    println!("[reply] 复用对话: {}", id);
-                    return Some(id.to_string());
-                }
+                Ok(Some(_)) => return Some(id.to_string()),
                 Ok(None) => {
-                    println!("[reply] 对话不存在，创建: {}", id);
                     return dialogue::create_dialogue_with(Some(id), title, 2, system.as_deref())
                         .ok();
                 }
-                Err(error) => println!("[reply] 查询对话失败: {:#}", error),
+                Err(_) => {}
             }
-        } else {
-            println!("[reply] plugins_uid 非法: {}", id);
         }
     }
 
-    println!("[reply] 未提供 plugins_uid，创建新对话");
     dialogue::create_dialogue_with(None, title, 2, system.as_deref()).ok()
 }
 
@@ -312,6 +304,6 @@ fn fallback(result: Option<&str>, input: &str) -> String {
                 format!("{PLUGIN_GUIDE_TEXT}\n（你的输入：{preview}）")
             }
         });
-    println!("[reply] fallback: {:?}", text);
+    
     text
 }

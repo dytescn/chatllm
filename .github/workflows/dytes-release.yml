@@ -28,7 +28,7 @@ jobs:
             echo "tag ${GITHUB_REF_NAME} 与 dytes.json 版本 ${version} 不一致" >&2
             exit 1
           fi
-          platforms=$(node -e "const d=require('./dytes.json');const p=Object.keys(d['platform-exports']||{});process.stdout.write(JSON.stringify(p.length?p:['windows']))")
+          platforms=$(node -e "const d=require('./dytes.json');const p=Object.keys(d['platform-exports']||{});process.stdout.write(JSON.stringify(p.length?p:['windows_x64']))")
           if [ -f CMakeLists.txt ]; then
             build=cmake
           elif [ -f Cargo.toml ]; then
@@ -48,11 +48,15 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - platform: windows
+          - platform: windows_x64
             os: windows-latest
-          - platform: linux
-            os: ubuntu-latest
-          - platform: macos
+          - platform: linux_x64
+            os: ubuntu-22.04
+          - platform: linux_arm64
+            os: ubuntu-22.04-arm
+          - platform: macos_x64
+            os: macos-15-intel
+          - platform: macos_arm64
             os: macos-latest
     runs-on: ${{ matrix.os }}
     steps:
@@ -65,16 +69,16 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install CMake dependencies (Windows)
-        if: needs.prepare.outputs.build == 'cmake' && matrix.platform == 'windows'
+        if: needs.prepare.outputs.build == 'cmake' && matrix.platform == 'windows_x64'
         shell: pwsh
         run: choco install -y cmake ninja
 
       - name: Install CMake dependencies (Unix)
-        if: needs.prepare.outputs.build == 'cmake' && matrix.platform != 'windows'
+        if: needs.prepare.outputs.build == 'cmake' && matrix.platform != 'windows_x64'
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ matrix.platform }}" = "linux" ]; then
+          if [[ "${{ matrix.platform }}" == linux_* ]]; then
             sudo apt-get update
             sudo apt-get install -y cmake ninja-build pkg-config
           else
@@ -94,9 +98,10 @@ jobs:
           cmake --build build --config Release
 
       - name: Publish with dytes
-        uses: dytescn/dytes@v0.3.2
+        uses: dytescn/dytes@v0.3.14
         with:
           command: publish
         env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}

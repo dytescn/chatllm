@@ -20,7 +20,7 @@ impl ChatError {
             ChatError::Append(_) => 400301,
             ChatError::Plugin(_) => 400304,
         };
-        println!("[errcode] ChatError::code = {}", code);
+        
         code
     }
 
@@ -32,7 +32,7 @@ impl ChatError {
             ChatError::Append(e) => format!("append user message failed: {}", e),
             ChatError::Plugin(e) => format!("plugin call failed: {}", e),
         };
-        println!("[errcode] ChatError::message = {}", message);
+        
         message
     }
 }

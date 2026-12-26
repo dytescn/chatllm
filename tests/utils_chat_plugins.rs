@@ -1,7 +1,8 @@
 // tests/utils_chat_plugins.rs —— utils::chat_plugins 的阶段流程与响应处理测试
 use chatllm::utils::chat_plugins::{
     content_of, input_at, join_results, plugin_of, plugin_request, plugin_uuid_of, run,
-    stage_status, symbol_of, ChatPluginCall, ChatPluginsOutcome, COLLECTION, TOP_K,
+    snip_response, stage_status, symbol_of, ChatPluginCall, ChatPluginsOutcome, COLLECTION,
+    MAX_RESPONSE_CHARS, TOP_K,
 };
 use chatllm::utils::plugins_callback::PluginCallGuard;
 use serde_json::json;
@@ -11,6 +12,23 @@ fn reads_plugin_from_meta() {
     let hit = json!({
         "value": "{\"lib_name\":\"ignored\"}",
         "meta": { "plugin": "do_test_chat", "ffi_symbol": "chat" }
+    });
+    assert_eq!(
+        plugin_of(&hit),
+        Some(("do_test_chat".to_string(), "chat".to_string()))
+    );
+}
+
+#[test]
+fn reads_plugin_from_meta_plugin_name() {
+    // kv `chat_plugins` 记录由 prompts 同步生成，meta 只有 plugin_name。
+    let hit = json!({
+        "value": "回显|测试",
+        "meta": {
+            "kind": "prompt",
+            "plugin_name": "do_test_chat",
+            "plugin_uuid": "4563e8e6-b965-472e-9a22-c1f8aace423c"
+        }
     });
     assert_eq!(
         plugin_of(&hit),
@@ -201,4 +219,19 @@ fn res_maps_outputs_to_contents() {
         ..Default::default()
     };
     assert_eq!(outcome.res().contents, vec!["a"]);
+}
+
+#[test]
+fn snip_response_keeps_short_and_truncates_long() {
+    assert_eq!(MAX_RESPONSE_CHARS, 16000);
+    assert_eq!(snip_response("短文本", 100), "短文本");
+
+    let long: String = (0..20000)
+        .map(|i| if i % 100 == 0 { '中' } else { 'a' })
+        .collect();
+    let snipped = snip_response(&long, MAX_RESPONSE_CHARS);
+    assert!(snipped.chars().count() <= MAX_RESPONSE_CHARS);
+    assert!(snipped.contains("已截断"));
+    assert!(snipped.starts_with('中'));
+    assert!(snipped.ends_with('a'));
 }

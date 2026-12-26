@@ -1,0 +1,451 @@
+{
+  "tools": [
+    {
+      "name": "chat",
+      "ffi_symbol": "post_message",
+      "title": "创建 / 续聊对话",
+      "description": "新建 / 续聊对话，执行 think → chat_plugins → reply 流程；prompt 必填，uuid 非空时续聊已有对话。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "用户消息（必填）"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "续聊已有对话的 uuid（可选）"
+          },
+          "plugin_uuid": {
+            "type": "string",
+            "description": "插件 uuid：作为对话 id 复用 / 新建；新建时把该插件 skills 写入 system_prompt"
+          },
+          "show_status": {
+            "type": "number",
+            "description": "1 显示，2 不显示"
+          },
+          "title": {
+            "type": "string",
+            "description": "标题；缺省取 prompt 前 20 字符"
+          },
+          "display_prompt": {
+            "type": "string",
+            "description": "用户消息的展示文本；缺省同 prompt"
+          },
+          "max_tokens": {
+            "type": "number",
+            "description": "兼容字段，当前忽略"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:chat"
+    },
+    {
+      "name": "dialogue_list",
+      "ffi_symbol": "post_dialogue_list",
+      "title": "对话分页列表",
+      "description": "对话分页列表，可按标题搜索；请求体可省略。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "非空时按标题搜索"
+          },
+          "page": {
+            "type": "number",
+            "description": "页码，默认 1"
+          },
+          "page_size": {
+            "type": "number",
+            "description": "每页条数 1–100，默认 20"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:dialogue_list"
+    },
+    {
+      "name": "dialogue_search",
+      "ffi_symbol": "post_dialogue_search",
+      "title": "按标题搜索对话",
+      "description": "按标题搜索对话；keyword 为空时退化为普通列表。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "非空时按标题搜索"
+          },
+          "page": {
+            "type": "number",
+            "description": "页码，默认 1"
+          },
+          "page_size": {
+            "type": "number",
+            "description": "每页条数 1–100，默认 20"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:dialogue_search"
+    },
+    {
+      "name": "dialogue_update",
+      "ffi_symbol": "post_dialogue_update",
+      "title": "更新对话字段",
+      "description": "更新对话字段（title / show_status / is_pinned / is_archived），只更新出现的字段并刷新 updated_at。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "description": "对话 id；兼容 id（必填）"
+          },
+          "title": {
+            "type": "string",
+            "description": "新标题"
+          },
+          "show_status": {
+            "type": "number",
+            "description": "1 显示，2 不显示"
+          },
+          "is_pinned": {
+            "type": "number",
+            "description": "0 否，1 是"
+          },
+          "is_archived": {
+            "type": "number",
+            "description": "0 否，1 是"
+          }
+        },
+        "required": [
+          "uuid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:dialogue_update"
+    },
+    {
+      "name": "chat_detail",
+      "ffi_symbol": "post_chat_detail",
+      "title": "读取对话与消息",
+      "description": "读取对话与消息，支持 before_id / after_id 游标分页；返回对话与 messages 列表及游标信息。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "description": "对话 id（必填）"
+          },
+          "before_id": {
+            "type": "number",
+            "description": "读取 id < before_id 的更早消息"
+          },
+          "after_id": {
+            "type": "number",
+            "description": "读取 id > after_id 的更新消息"
+          },
+          "limit": {
+            "type": "number",
+            "description": "条数上限，默认 20，最大 100"
+          }
+        },
+        "required": [
+          "uuid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:chat_detail"
+    },
+    {
+      "name": "patch_dialogue",
+      "ffi_symbol": "patch_dialogue",
+      "title": "对话列表（FFI 别名入口）",
+      "description": "底层 FFI 导出：对话列表，与 dialogue_list 等价。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "非空时按标题搜索"
+          },
+          "page": {
+            "type": "number",
+            "description": "页码，默认 1"
+          },
+          "page_size": {
+            "type": "number",
+            "description": "每页条数 1–100，默认 20"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:patch_dialogue"
+    },
+    {
+      "name": "get_dialogue",
+      "ffi_symbol": "get_dialogue",
+      "title": "读取对话（FFI 别名入口）",
+      "description": "底层 FFI 导出：读取一条对话及消息，与 chat_detail 等价。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "description": "对话 id（必填）"
+          },
+          "before_id": {
+            "type": "number",
+            "description": "读取 id < before_id 的更早消息"
+          },
+          "after_id": {
+            "type": "number",
+            "description": "读取 id > after_id 的更新消息"
+          },
+          "limit": {
+            "type": "number",
+            "description": "条数上限，默认 20，最大 100"
+          }
+        },
+        "required": [
+          "uuid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:get_dialogue"
+    },
+    {
+      "name": "update_dialogue",
+      "ffi_symbol": "update_dialogue",
+      "title": "更新对话（FFI 别名入口）",
+      "description": "底层 FFI 导出：更新对话信息，与 dialogue_update 等价。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "description": "对话 id；兼容 id（必填）"
+          },
+          "title": {
+            "type": "string",
+            "description": "新标题"
+          },
+          "show_status": {
+            "type": "number",
+            "description": "1 显示，2 不显示"
+          },
+          "is_pinned": {
+            "type": "number",
+            "description": "0 否，1 是"
+          },
+          "is_archived": {
+            "type": "number",
+            "description": "0 否，1 是"
+          }
+        },
+        "required": [
+          "uuid"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:update_dialogue"
+    }
+  ]
+}

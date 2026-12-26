@@ -27,6 +27,7 @@ const OUT_BUF_SIZE: usize = 1024 * 1024;
 
 const DEEPSEEK_UUID: &str = "c39f6e4d-042a-4b3e-bc8d-2a7c3336736c";
 const SILICON_UUID: &str = "c8b1acac-2b36-463b-84f7-c2170d31ab63";
+const LOCAL_AI_UUID: &str = "b3a6f2d1-7c4e-4a8b-9d2f-1e6c5a0b8f34";
 
 const SETTING_KEYS: &[&str] = &[
     "ai_supplier",
@@ -45,7 +46,77 @@ const SETTING_KEYS: &[&str] = &[
     "deepseek_app_system_prompt",
     "deepseek_app_thinking",
     "deepseek_app_reasoning_effort",
+    "local_ai_app_model",
+    "local_ai_app_max_tokens",
+    "local_ai_app_temperature",
+    "local_ai_app_system_prompt",
 ];
+
+/// 历史消息保留条数上限（超过后丢弃最早的消息）。
+pub const HISTORY_MAX_MESSAGES: usize = 20;
+
+/// 单条历史消息字符上限；超出后按头尾比例截断，避免一条超长输出撑爆上下文。
+pub const HISTORY_MAX_MESSAGE_CHARS: usize = 8000;
+
+/// 历史消息总字符预算（从最新消息向前累计，超出后丢弃更早的消息）。
+pub const HISTORY_MAX_TOTAL_CHARS: usize = 24000;
+
+/// 云模型调用最大尝试次数（首次调用 + 重试）。
+pub const CLOUD_MAX_ATTEMPTS: usize = 3;
+
+/// 云模型调用重试的退避基数（毫秒）：第 n 次失败后等待 `n * 该值`。
+const CLOUD_RETRY_BACKOFF_MS: u64 = 300;
+
+/// 截断长文本：保留头部约 70% 与尾部约 30%，中间标注已截断。
+///
+/// 字符按 Unicode 标量计数，不会截断在多字节字符中间。
+pub fn truncate_head_tail(text: &str, max_chars: usize) -> String {
+    let total = text.chars().count();
+    if max_chars == 0 || total <= max_chars {
+        return text.to_string();
+    }
+    const MARKER: &str = "\n…（内容较长，已截断）…\n";
+    let marker_chars = MARKER.chars().count();
+    let budget = max_chars.saturating_sub(marker_chars);
+    if budget == 0 {
+        return text.chars().take(max_chars).collect();
+    }
+    let head_len = (budget * 7 / 10).max(1);
+    let tail_len = budget.saturating_sub(head_len);
+    let mut out: String = text.chars().take(head_len).collect();
+    out.push_str(MARKER);
+    if tail_len > 0 {
+        let skip = total.saturating_sub(tail_len);
+        out.extend(text.chars().skip(skip));
+    }
+    out
+}
+
+/// 按预算裁剪历史消息：每条先截断到单条上限，再从最新往前累计到总预算，
+/// 超出预算的更早消息被丢弃；返回保持原有时间顺序。
+pub fn trim_history(messages: Vec<Value>) -> Vec<Value> {
+    let mut kept: Vec<Value> = Vec::new();
+    let mut used = 0usize;
+    for mut item in messages.into_iter().rev().take(HISTORY_MAX_MESSAGES) {
+        let content = item
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let trimmed = truncate_head_tail(&content, HISTORY_MAX_MESSAGE_CHARS);
+        let len = trimmed.chars().count();
+        if !kept.is_empty() && used + len > HISTORY_MAX_TOTAL_CHARS {
+            break;
+        }
+        used += len;
+        if let Some(obj) = item.as_object_mut() {
+            obj.insert("content".to_string(), Value::String(trimmed));
+        }
+        kept.push(item);
+    }
+    kept.reverse();
+    kept
+}
 
 type ChatFn = unsafe extern "C" fn(*const c_char, *mut c_char) -> c_int;
 
@@ -101,6 +172,9 @@ pub fn supplier_code(settings: &HashMap<String, String>) -> &'static str {
         if uuid.eq_ignore_ascii_case(DEEPSEEK_UUID) {
             return "deepseek";
         }
+        if uuid.eq_ignore_ascii_case(LOCAL_AI_UUID) {
+            return "local_ai";
+        }
     }
     let raw = settings
         .get("ai_supplier")
@@ -112,6 +186,11 @@ pub fn supplier_code(settings: &HashMap<String, String>) -> &'static str {
         || raw.eq_ignore_ascii_case(SILICON_UUID)
     {
         "siliconflow_t2t"
+    } else if head.eq_ignore_ascii_case("local_ai")
+        || head.eq_ignore_ascii_case("localai")
+        || raw.eq_ignore_ascii_case(LOCAL_AI_UUID)
+    {
+        "local_ai"
     } else {
         "deepseek"
     }
@@ -196,9 +275,9 @@ fn enrich_content(content: &str, files: &[Value]) -> String {
 }
 
 fn build_messages(dialogue_uid: &str, current: &str, files: &[Value]) -> Vec<Value> {
-    let mut messages = Vec::new();
+    let mut history_messages = Vec::new();
     if let Ok(history) = message::message_history(dialogue_uid) {
-        for item in history.iter().rev().take(20).rev() {
+        for item in history.iter().rev().take(HISTORY_MAX_MESSAGES).rev() {
             let role = item
                 .get("role")
                 .and_then(Value::as_str)
@@ -220,9 +299,11 @@ fn build_messages(dialogue_uid: &str, current: &str, files: &[Value]) -> Vec<Val
             if text.trim().is_empty() {
                 continue;
             }
-            messages.push(json!({ "role": role, "content": text }));
+            history_messages.push(json!({ "role": role, "content": text }));
         }
     }
+    // 上下文预算：单条截断 + 总量裁剪，再补本轮用户消息。
+    let mut messages = trim_history(history_messages);
 
     // 兜底：历史中没有本轮用户消息时补上。
     let last_is_user = messages
@@ -269,7 +350,27 @@ pub fn chat(
     let mut thinking_budget: Option<u64> = None;
     let mut reasoning_effort: Option<String> = None;
 
-    if supplier == "siliconflow_t2t" {
+    if supplier == "local_ai" {
+        model = settings
+            .get("local_ai_app_model")
+            .cloned()
+            .unwrap_or_default();
+        max_tokens = settings
+            .get("local_ai_app_max_tokens")
+            .and_then(|value| value.parse().ok());
+        temperature = settings
+            .get("local_ai_app_temperature")
+            .and_then(|value| value.parse().ok());
+        top_p = None;
+        top_k = None;
+        thinking = None;
+        if system.is_none() {
+            system = settings
+                .get("local_ai_app_system_prompt")
+                .cloned()
+                .filter(|text| !text.trim().is_empty());
+        }
+    } else if supplier == "siliconflow_t2t" {
         model = settings
             .get("silicon_app_model")
             .cloned()
@@ -394,16 +495,31 @@ pub fn chat(
         request["reasoning_effort"] = json!(value);
     }
 
-    println!(
-        "[cloud] supplier={}, model={}, messages={}",
-        supplier,
-        request["model"],
-        request["messages"].as_array().map(|a| a.len()).unwrap_or(0)
-    );
+    
     call_cloud(&request)
 }
 
+/// 调用云模型；对失败做有限重试（线性退避），全部失败返回最后一次错误。
 fn call_cloud(request: &Value) -> Result<String> {
+    let mut last_error: Option<anyhow::Error> = None;
+    for attempt in 1..=CLOUD_MAX_ATTEMPTS {
+        match call_cloud_once(request) {
+            Ok(content) => return Ok(content),
+            Err(error) => {
+                
+                if attempt < CLOUD_MAX_ATTEMPTS {
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        CLOUD_RETRY_BACKOFF_MS * attempt as u64,
+                    ));
+                }
+                last_error = Some(error);
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| anyhow::anyhow!("云模型调用失败")))
+}
+
+fn call_cloud_once(request: &Value) -> Result<String> {
     let function = cloud_chat_fn()?;
     let input = CString::new(request.to_string()).context("请求 JSON 含 \\0")?;
     let mut out = vec![0u8; OUT_BUF_SIZE];
@@ -419,7 +535,7 @@ fn call_cloud(request: &Value) -> Result<String> {
     if text.is_empty() {
         bail!("cloud_lib 返回空响应");
     }
-    println!("[cloud] response len={}", text.len());
+    
     parse_cloud_response(&text)
 }
 

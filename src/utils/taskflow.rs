@@ -50,12 +50,7 @@ pub fn for_plugin(plugin_uuid: &str) -> Result<Vec<Value>> {
         .unwrap_or_default();
 
     let matched = filter_for_plugin(&taskflows, uuid);
-    println!(
-        "[taskflow] plugin_uuid={:?}, 任务流 {} 条，命中 {} 条",
-        uuid,
-        taskflows.len(),
-        matched.len()
-    );
+    
     Ok(matched)
 }
 

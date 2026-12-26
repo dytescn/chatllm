@@ -295,12 +295,12 @@ generation 未缓存）/ `none`（没有可用索引数据）。
 
 ```text
 chat
-  ├─ think：search(chat_think, "base") → 命中插件并回调，结果交给 chat_plugins
+  ├─ think：search(chat_think, 用户输入) → 未命中回退 search("base") → 命中插件并回调，结果交给 chat_plugins
   ├─ plugins：search(chat_plugins, think 的 Top1 value) → plugin_uuid → taskflow → 回调
   └─ reply：search(chat_reply, 合并结果) → 插件 / 资源命中，否则原样输出
 ```
 
-think 用默认分类关键词 `base` 检索 `chat_think`；reply 先按 `base` 检索 `chat_reply`，未命中时原样输出合并结果。
+think 先按用户输入检索 `chat_think`（可配置模拟对话条目），未命中再按默认分类关键词 `base` 检索；reply 先按 `base` 检索 `chat_reply`，未命中时原样输出合并结果。
 
 ## 8. Rust 封装
 

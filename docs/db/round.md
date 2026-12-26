@@ -15,7 +15,7 @@ assistant 消息可能交错；轮次记录通过 `user` / `sys` 字段识别。
 | `_id` | TEXT | 记录 id，UUID v4 |
 | `dialogue_id` | TEXT | 对话 uuid |
 | `seq` | INTEGER | 递增序号 |
-| `user` | OBJECT | `{ content }`，本轮用户输入 |
+| `user` | OBJECT | `{ content, files?, display? }`，本轮用户输入；`content` 参与模型上下文与历史还原，`display` 仅作为消息列表展示文本（缺省同 `content`） |
 | `content` | ARRAY | `[{ think, plugins, reply }]` |
 | `sys` | OBJECT | `{ content }`，系统回答（reply 完成后写入） |
 | `status` | TEXT | `ok` / `skipped` / `error` |
@@ -35,6 +35,7 @@ assistant 消息可能交错；轮次记录通过 `user` / `sys` 字段识别。
 | `precalls` | 前置回调（可选） |
 | `calls` | 插件调用 |
 | `status` | `ok` / `skipped` / `error` |
+| `blocked` | 可选；think 插件返回 `blocked: true` 时记录拦截文案，此时 plugins 记为 `skipped`、reply 直接使用该文案 |
 
 `calls` 元素：
 

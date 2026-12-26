@@ -39,3 +39,6 @@
 ```
 
 消息字段与 `content_html` 说明见 [`../db/messages.md`](../db/messages.md)。
+`messages.list` 中的 assistant 消息附带 `flow` 摘要（`think` / `plugins` /
+`reply` 阶段与插件调用耗时、状态、截断后的输出），字段见
+[`../db/messages.md`](../db/messages.md#展示列表与-flow)。

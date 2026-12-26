@@ -34,8 +34,7 @@ fn ensure_library() -> Result<&'static Library> {
     let lib =
         unsafe { Library::new(DB_SO_PATH) }.with_context(|| format!("加载 {} 失败", DB_SO_PATH))?;
     let _ = DB_LIB.set(lib);
-    println!("[db] 加载 {} 成功", DB_SO_PATH);
-
+    
     DB_LIB.get().context("database 库未初始化")
 }
 
@@ -78,12 +77,7 @@ fn db_delete_fn() -> Result<DbFn> {
 }
 
 /// 调用 database 的 `db_*` 接口，请求为完整 JSON 对象。
-fn call_ffi(function: DbFn, db_name: &str, request: &Value) -> Result<Value> {
-    println!(
-        "[db] call_ffi: db={:?}, request={:?}",
-        db_name,
-        preview(&request.to_string(), 300)
-    );
+fn call_ffi(function: DbFn, _db_name: &str, request: &Value) -> Result<Value> {
     let req_c = CString::new(request.to_string()).context("请求 JSON 含 \\0")?;
 
     let mut out_buf = vec![0u8; OUT_BUF_SIZE];
@@ -101,7 +95,7 @@ fn call_ffi(function: DbFn, db_name: &str, request: &Value) -> Result<Value> {
         .with_context(|| format!("database 响应解析失败: {}", out_str))?;
 
     let code = value.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
-    println!("[db] call_ffi 响应 code={}", code);
+    
     if code != 200 && code != 0 {
         let msg = value
             .get("msg")
@@ -126,13 +120,13 @@ fn sql_request(db_name: &str, sql: &str) -> Value {
 pub fn db_query(db_name: &str, sql: &str) -> Result<Vec<Value>> {
     let value = call_ffi(db_query_fn()?, db_name, &sql_request(db_name, sql))?;
     let rows = extract_rows(&value);
-    println!("[db] db_query: db={:?}, rows={}", db_name, rows.len());
+    
     Ok(rows)
 }
 
 /// 创建表（`db_create`）：`schema` 为列定义，表已存在时静默成功。
 pub fn db_create(db_name: &str, table: &str, schema: &str) -> Result<()> {
-    println!("[db] db_create: db={:?}, table={:?}", db_name, table);
+    
     let request = serde_json::json!({
         "path": db_name,
         "table": table,
@@ -144,35 +138,23 @@ pub fn db_create(db_name: &str, table: &str, schema: &str) -> Result<()> {
 
 /// 执行写语句（CREATE / INSERT / UPSERT / UPDATE）。
 pub fn db_execute(db_name: &str, sql: &str) -> Result<()> {
-    println!("[db] db_execute: db={:?}", db_name);
+    
     let _ = call_ffi(db_insert_fn()?, db_name, &sql_request(db_name, sql))?;
     Ok(())
 }
 
 /// 执行更新语句。
 pub fn db_update(db_name: &str, sql: &str) -> Result<()> {
-    println!("[db] db_update: db={:?}", db_name);
+    
     let _ = call_ffi(db_update_fn()?, db_name, &sql_request(db_name, sql))?;
     Ok(())
 }
 
 /// 执行删除语句（`db_delete`）。
 pub fn db_delete(db_name: &str, sql: &str) -> Result<()> {
-    println!("[db] db_delete: db={:?}", db_name);
+    
     let _ = call_ffi(db_delete_fn()?, db_name, &sql_request(db_name, sql))?;
     Ok(())
-}
-
-fn preview(value: &str, max: usize) -> String {
-    let mut out = String::new();
-    for (index, ch) in value.chars().enumerate() {
-        if index >= max {
-            out.push_str("...");
-            break;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 fn extract_rows(v: &Value) -> Vec<Value> {

@@ -119,7 +119,7 @@ fn ensure_library() -> Result<&'static Library> {
     let lib = unsafe { Library::new(PLUGIN_LIB_PATH) }
         .with_context(|| format!("加载 {} 失败", PLUGIN_LIB_PATH))?;
     if PLUGIN_LIB.set(lib).is_ok() {
-        println!("[plugins_lib] 加载 {} 成功", PLUGIN_LIB_PATH);
+        
     }
     PLUGIN_LIB.get().context("plugin_lib 库未初始化")
 }
@@ -165,11 +165,7 @@ pub fn parse_response(symbol: &str, out: &str) -> Result<Value> {
 /// 调用任意 plugin_lib 导出符号，返回响应中的 `data`。
 pub fn call_ffi(symbol: &str, request: &Value) -> Result<Value> {
     let body = request.to_string();
-    println!(
-        "[plugins_lib] call_ffi: symbol={}, request={:?}",
-        symbol,
-        preview(&body, 300)
-    );
+    
 
     let lib = ensure_library()?;
     // SAFETY: plugin_lib 的导出函数都是 `extern "C" fn(*const c_char, *mut c_char) -> c_int`。

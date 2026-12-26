@@ -1,9 +1,41 @@
 // tests/utils_reply.rs —— utils::reply 的组装测试
 use chatllm::utils::reply::{
-    from_contents, from_result, from_think, is_resource_hit, parse_hit, Reply, BASE_KEYWORD,
-    REPLY_COLLECTION,
+    extract_outputs, from_contents, from_result, from_think, is_resource_hit, normalize_content,
+    parse_hit, Reply, BASE_KEYWORD, REPLY_COLLECTION,
 };
 use serde_json::json;
+
+#[test]
+fn extract_outputs_keeps_only_outputs_content() {
+    // 基础插件响应信封：prompts 是检索词，只展示 outputs 文本。
+    let content = r#"{"data":{"prompts":["问候"],"outputs":["测试再发送一次信息"]}}"#;
+    assert_eq!(
+        extract_outputs(content).as_deref(),
+        Some("测试再发送一次信息")
+    );
+    assert_eq!(normalize_content(content), "测试再发送一次信息");
+
+    // 顶层 outputs 也兼容，多条用空行拼接。
+    let content = r#"{"outputs":["第一行","  第二行  ",""]}"#;
+    assert_eq!(extract_outputs(content).as_deref(), Some("第一行\n\n第二行"));
+
+    // 普通文本与无 outputs 的 JSON 原样返回。
+    assert_eq!(normalize_content("普通回复"), "普通回复");
+    assert_eq!(
+        normalize_content(r#"{"name":"演示","count":2}"#),
+        r#"{"name":"演示","count":2}"#
+    );
+    assert_eq!(normalize_content(r#"{"data":{"outputs":[]}}"#), r#"{"data":{"outputs":[]}}"#);
+}
+
+#[test]
+fn reply_new_normalizes_outputs_envelope() {
+    let reply = Reply::new(
+        r#"{"data":{"prompts":["问候"],"outputs":["测试再发送一次信息"]}}"#,
+        None,
+    );
+    assert_eq!(reply.content, "测试再发送一次信息");
+}
 
 #[test]
 fn assembles_think_and_html() {
@@ -93,6 +125,26 @@ fn parses_chat_reply_from_value() {
         parsed.plugins_uid.as_deref(),
         Some("6f2b8d41-9c3a-4e7b-8d5f-1a2c3e4b5d60")
     );
+}
+
+#[test]
+fn parses_chat_reply_from_plugin_uuid() {
+    // kv `chat_reply` 记录由 prompts 同步生成，meta 用 plugin_uuid / plugin_name。
+    let hit = json!({
+        "key": "2b7e9c41-5d83-4a6f-b0e4-7c19d2f8a365:prompt:reply_base_call_base",
+        "value": "base",
+        "meta": {
+            "kind": "prompt",
+            "plugin_name": "reply_base_call",
+            "plugin_uuid": "2b7e9c41-5d83-4a6f-b0e4-7c19d2f8a365"
+        }
+    });
+    let parsed = parse_hit(&hit).expect("应解析成功");
+    assert_eq!(
+        parsed.plugins_uid.as_deref(),
+        Some("2b7e9c41-5d83-4a6f-b0e4-7c19d2f8a365")
+    );
+    assert!(!is_resource_hit(&hit), "有 plugin_uuid 时不应视为资源命中");
 }
 
 #[test]

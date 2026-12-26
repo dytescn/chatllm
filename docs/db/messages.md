@@ -55,9 +55,66 @@
 
 列表视图会移除 `content` 字段，避免轮次记录与阶段消息的 JSON 撑大响应。
 
-`chat_detail` 的 `messages.list` 同时返回普通消息、阶段消息与轮次记录；轮次记录
-没有 `role`，通过 `user` / `sys` 字段识别，`content` 为 `think / plugins / reply`
-数组，阶段消息的 `role` 即为对应阶段名。
+## 展示列表与 flow
+
+`chat_detail` 的 `messages.list` 只返回普通 `user` / `assistant` 消息：轮次记录
+还原为 `user`（正文优先取 `user.display`，否则取 `user.content`，并附带 `files`），
+阶段消息（`role = think` / `plugins` / `reply`）与无法识别的记录不返回。
+
+轮次记录中的任务流摘要会生成 `flow` 附加到紧随其后的 `assistant` 消息上
+（该轮没有 assistant 时回退到对应的 user 消息）：
+
+```json
+{
+  "status": "ok",
+  "duration_ms": 6,
+  "stages": [
+    {
+      "key": "think",
+      "status": "ok",
+      "duration_ms": 2,
+      "prompts": ["问候"],
+      "outputs": ["测试你好"],
+      "calls": []
+    },
+    {
+      "key": "plugins",
+      "status": "ok",
+      "duration_ms": 3,
+      "inputs": ["测试你好"],
+      "outputs": ["插件结果"],
+      "calls": [
+        {
+          "step": 1,
+          "plugin": "do_test_chat",
+          "callbacks": ["chat"],
+          "response": "插件结果",
+          "status": "ok",
+          "duration_ms": 3
+        }
+      ]
+    },
+    {
+      "key": "reply",
+      "status": "ok",
+      "duration_ms": 1,
+      "input": { "content": "插件结果" },
+      "outputs": ["插件结果"]
+    }
+  ]
+}
+```
+
+- `stages` 按 `think` / `plugins` / `reply` 顺序输出实际写入的阶段；
+- `duration_ms` 由 `end_time - start_time` 计算；
+- 长文本（`params` / `prompt` / `response` / `outputs` 等）在摘要中会截断到
+  2,000 或 4,000 字符并追加 `…`，避免撑大 `chat_detail` 响应；
+- `flow` 只用于展示，不参与 `message_history` 模型上下文。
+
+列表不会返回轮次记录顶层 `user` / `sys` 字段；`content` 仍只包含展示文本，
+阶段消息的 JSON 不直接返回。assistant 消息的 `content` 若为插件 / 模型返回的
+JSON 信封（`{"data":{"prompts":[...],"outputs":[...]}}` 或 `{"outputs":[...]}`），
+只展示 `outputs` 文本（`reply::normalize_content`），与 chat_ui 展示层规则一致。
 
 `message_history`（供应商上下文）只返回 `user` / `assistant` 消息：普通消息
 按 `role` 取出，轮次记录由 `user` / `sys` 还原；不附加 `content_html`。

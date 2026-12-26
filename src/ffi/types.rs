@@ -40,6 +40,10 @@ pub struct DialogueQuery {
 pub struct ChatDialogue {
     /// 续聊已有对话的 id；为空时新建对话
     pub uuid: Option<String>,
+    /// 插件 UUID：非空时以它作为对话 id（已存在则复用，不存在则新建），
+    /// 新建时把该插件的 skills 内容写入对话的 system prompt
+    #[serde(default)]
+    pub plugin_uuid: Option<String>,
     /// 本轮用户输入
     pub content: String,
     /// 新建对话的标题；为空时取 `content` 前 20 字符
@@ -52,6 +56,9 @@ pub struct ChatDialogue {
     /// 内部/隐藏对话：跳过 think 与 chat_plugins，直接走云模型生成回复
     #[serde(default)]
     pub skip_plugins: bool,
+    /// 用户消息的展示文本（仅用于消息列表展示，不参与模型上下文；缺省同 content）
+    #[serde(default)]
+    pub display_prompt: Option<String>,
 }
 
 /// 对话内容（`post_message` 入参）
@@ -73,6 +80,9 @@ pub struct ChatFlow {
     /// 内部/隐藏对话：跳过 think 与 chat_plugins，直接走云模型生成回复
     #[serde(default)]
     pub skip_plugins: bool,
+    /// 用户消息的展示文本（仅用于消息列表展示，不参与模型上下文；缺省同 prompt）
+    #[serde(default)]
+    pub display_prompt: Option<String>,
     /// 兼容字段，当前忽略
     pub max_tokens: Option<i32>,
 }
