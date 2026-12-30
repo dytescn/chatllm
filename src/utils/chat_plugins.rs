@@ -21,7 +21,7 @@
 use serde_json::{json, Value};
 
 use crate::utils::time::now_ms;
-use crate::utils::{kv, plugins_callback, taskflow};
+use crate::utils::{kv, plugins_callback, task, taskflow};
 
 /// 插件检索命中数量：每条 prompt 只取一条。
 pub const TOP_K: i64 = 5;
@@ -166,6 +166,29 @@ pub fn run(
             *slot = next_input;
         }
 
+        task::emit_step(
+            "plugins",
+            call.status,
+            &format!(
+                "插件{}：{}",
+                match call.status {
+                    "ok" => "完成",
+                    "error" => "失败",
+                    _ => "跳过",
+                },
+                call.plugin.as_deref().unwrap_or(prompt.as_str())
+            ),
+            Some(json!({
+                "step": call.step,
+                "plugin": call.plugin,
+                "plugin_uuid": call.plugin_uuid,
+                "keyword": call.prompt,
+                "status": call.status,
+                "duration_ms": call.end_time.saturating_sub(call.start_time),
+                "error": call.error,
+            })),
+        );
+
         outputs.push(call.response.clone());
         calls.push(call);
     }
@@ -245,6 +268,18 @@ fn run_one(
             return (call, None);
         }
     };
+
+    task::emit_step(
+        "plugins",
+        "running",
+        &format!("调用插件：{}", plugin),
+        Some(json!({
+            "plugin": plugin,
+            "plugin_uuid": plugin_uuid,
+            "keyword": prompt,
+            "step": index + 1,
+        })),
+    );
 
     let mut results = Vec::new();
     let mut next_input = None;

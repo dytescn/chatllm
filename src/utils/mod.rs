@@ -15,6 +15,7 @@ pub mod reply; // 助手回复组装
 pub mod run_flow; // 对话流程（think → plugins → reply）
 pub mod skills; // designplugin_lib 的技能集合
 pub mod tags; // 会话标签（dialogue_tag / dialogue_tag_rel）
+pub mod task; // 异步对话任务与实时进度事件
 pub mod taskflow; // 插件任务流读取
 pub mod think; // 模型思考内容
 pub mod time; // 时间工具

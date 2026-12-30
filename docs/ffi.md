@@ -31,6 +31,25 @@ int (*)(const char *json_in, char *json_out);
 | `post_tag_delete` | 删除标签并清理对话关联 | — |
 | `post_dialogue_tag_list` | 查询单个对话标签 / 全部对话-标签关联 | — |
 | `post_dialogue_tag_set` | 覆盖设置对话的标签集合 | — |
+| `post_task_start` | 启动异步对话任务（后台线程执行流程），立即返回 `task_id` | — |
+| `post_task_status` | 查询任务状态与步骤事件（支持按 `task_id` 或对话 `uuid`） | — |
+| `post_task_list` | 列出进行中的任务（可按对话 `uuid` 过滤） | — |
+
+### 异步任务接口参数
+
+任务在 chatllm 后台线程执行 `think → chat_plugins → reply`，步骤事件实时写入任务快照，
+并在 cyctron 注入 `cyctron_set_event_sink` 时通过 WebSocket 推送给订阅
+`chatllm:dialogue:<uuid>` 的连接；页面切换 / 连接断开不会中断任务。
+
+| 接口 | 入参 | 出参 |
+| --- | --- | --- |
+| `post_task_start` | 同 `post_message`（`prompt` 必填，`uuid` / `title` / `files` 等可选） | `{ task_id, uuid, created }` |
+| `post_task_status` | `{ task_id?, uuid? }`（`uuid` 为对话 id） | `{ task: { task_id, dialogue_id, status, stage, steps, result, error, event_seq, ... } \| null }` |
+| `post_task_list` | `{ uuid? }` | `{ list: [task...] }`（仅 `status = "running"`） |
+
+`steps` 每项为 `{ seq, stage, status, title, detail, time }`，`stage` 取
+`think` / `plugins` / `reply` / `done` / `error`；`status` 取 `running` / `done` /
+`ok` / `error` / `skipped`。
 
 ### 会话标签接口参数
 
