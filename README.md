@@ -9,6 +9,8 @@
 - 新建 / 续聊对话，保存 user 与 assistant 消息；
 - 对话列表、搜索、更新、详情与游标分页（含已归档会话列表）；
 - 会话标签：标签增删改查与对话标签设置（`dialogue_tag` / `dialogue_tag_rel`）；
+- 异步对话任务：`post_task_start` 后台执行流程并记录每步进度事件（think / plugins / reply），
+  `post_task_status` / `post_task_list` 查询进度，任务可经 cyctron WebSocket 实时推送；
 - `think → chat_plugins → reply` 对话编排；
 - chat_plugins 按 `plugin_uuid` 读取 taskflow，执行插件回调。
 
@@ -46,6 +48,9 @@ chat
 | `post_tag_delete` | 删除标签并清理对话关联 |
 | `post_dialogue_tag_list` | 查询单个对话标签 / 全部对话-标签关联 |
 | `post_dialogue_tag_set` | 覆盖设置对话的标签集合 |
+| `post_task_start` | 启动异步对话任务，立即返回 `task_id` |
+| `post_task_status` | 查询任务状态与步骤事件（按 `task_id` 或对话 `uuid`） |
+| `post_task_list` | 列出进行中的任务（可按对话 `uuid` 过滤） |
 
 接口细节见 [`docs/ffi.md`](docs/ffi.md)。
 

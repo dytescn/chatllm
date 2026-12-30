@@ -723,6 +723,85 @@
         "readOnlyHint": false
       },
       "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:dialogue_tag_set"
+    },
+    {
+      "name": "task_start",
+      "ffi_symbol": "post_task_start",
+      "title": "启动异步对话任务",
+      "description": "启动后台对话任务并立即返回 task_id；流程进度通过 task_status / WebSocket（chatllm:dialogue:<uuid>）获取。参数同 post_message。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "description": "用户输入（必填）" },
+          "uuid": { "type": "string", "description": "续聊对话 id（可选）" },
+          "title": { "type": "string", "description": "新建对话标题（可选）" },
+          "files": { "type": "array", "description": "附件元数据（可选）" },
+          "show_status": { "type": "number", "description": "新建对话显示状态：1 显示，2 隐藏" },
+          "display_prompt": { "type": "string", "description": "展示文本（可选）" }
+        },
+        "required": ["prompt"],
+        "additionalProperties": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）" },
+          "data": { "description": "响应数据" },
+          "msg": { "type": "string", "description": "success 或错误描述" }
+        },
+        "required": ["code", "data", "msg"]
+      },
+      "annotations": { "readOnlyHint": false },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:task_start"
+    },
+    {
+      "name": "task_status",
+      "ffi_symbol": "post_task_status",
+      "title": "查询对话任务状态",
+      "description": "按 task_id 或对话 uuid 查询任务进度与步骤事件。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string", "description": "任务 id（可选）" },
+          "uuid": { "type": "string", "description": "对话 id（可选）" }
+        },
+        "additionalProperties": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）" },
+          "data": { "description": "响应数据" },
+          "msg": { "type": "string", "description": "success 或错误描述" }
+        },
+        "required": ["code", "data", "msg"]
+      },
+      "annotations": { "readOnlyHint": true },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:task_status"
+    },
+    {
+      "name": "task_list",
+      "ffi_symbol": "post_task_list",
+      "title": "列出进行中的对话任务",
+      "description": "列出进行中的对话任务，可按对话 uuid 过滤（页面切换后恢复进度用）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uuid": { "type": "string", "description": "对话 id（可选）" }
+        },
+        "additionalProperties": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）" },
+          "data": { "description": "响应数据" },
+          "msg": { "type": "string", "description": "success 或错误描述" }
+        },
+        "required": ["code", "data", "msg"]
+      },
+      "annotations": { "readOnlyHint": true },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:task_list"
     }
   ]
 }
