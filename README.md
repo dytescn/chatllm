@@ -7,7 +7,8 @@
 ## 功能
 
 - 新建 / 续聊对话，保存 user 与 assistant 消息；
-- 对话列表、搜索、更新、详情与游标分页；
+- 对话列表、搜索、更新、详情与游标分页（含已归档会话列表）；
+- 会话标签：标签增删改查与对话标签设置（`dialogue_tag` / `dialogue_tag_rel`）；
 - `think → chat_plugins → reply` 对话编排；
 - chat_plugins 按 `plugin_uuid` 读取 taskflow，执行插件回调。
 
@@ -39,6 +40,12 @@ chat
 | `post_dialogue_update` | 更新对话字段 |
 | `post_dialogue_search` | 按标题搜索 |
 | `post_chat_detail` | 读取对话与消息 |
+| `post_tag_list` | 会话标签列表（含关联对话数量） |
+| `post_tag_create` | 创建会话标签（同名幂等） |
+| `post_tag_update` | 更新标签名称 / 颜色 |
+| `post_tag_delete` | 删除标签并清理对话关联 |
+| `post_dialogue_tag_list` | 查询单个对话标签 / 全部对话-标签关联 |
+| `post_dialogue_tag_set` | 覆盖设置对话的标签集合 |
 
 接口细节见 [`docs/ffi.md`](docs/ffi.md)。
 
@@ -47,6 +54,7 @@ chat
 | 数据 | 位置 |
 | --- | --- |
 | 对话索引 | `database/dialogue.db` → `dialogue` |
+| 会话标签 | `database/dialogue.db` → `dialogue_tag` / `dialogue_tag_rel` |
 | 对话消息 | `designdb/<dialogue_id>` → `messages` |
 
 ## 依赖
