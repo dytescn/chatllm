@@ -19,6 +19,7 @@ pub fn err_msg(code: c_int) -> &'static str {
     match code {
         400100 => "json_in is null",
         400101 => "invalid utf-8",
+        400102 => "invalid json",
         _ => "unknown error",
     }
 }

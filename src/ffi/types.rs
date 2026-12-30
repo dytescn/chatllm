@@ -94,4 +94,59 @@ pub struct DialogueListReq {
     pub keyword: Option<String>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
+    /// 归档过滤：默认 0 普通列表，1 已归档列表
+    #[serde(default)]
+    pub archived: Option<i64>,
+}
+
+/// 创建标签（`tag_create` 入参）
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct TagCreateReq {
+    /// 标签名称（必填）
+    #[serde(default)]
+    pub name: String,
+    /// 标签颜色（可选，如 `#2563eb`）
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+/// 更新标签（`tag_update` 入参）
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct TagUpdateReq {
+    /// 标签 id（必填）
+    #[serde(default)]
+    pub id: String,
+    /// 新名称（可选）
+    #[serde(default)]
+    pub name: Option<String>,
+    /// 新颜色（可选）
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+/// 删除标签（`tag_delete` 入参）
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct TagDeleteReq {
+    /// 标签 id（必填）
+    #[serde(default)]
+    pub id: String,
+}
+
+/// 查询标签（`dialogue_tag_list` 入参）
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct DialogueTagListReq {
+    /// 对话 id；为空时返回全部对话-标签关联
+    #[serde(default)]
+    pub dialogue_id: Option<String>,
+}
+
+/// 设置对话的标签（`dialogue_tag_set` 入参）
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct DialogueTagSetReq {
+    /// 对话 id（必填）
+    #[serde(default)]
+    pub dialogue_id: String,
+    /// 最终保留的标签 id 列表（覆盖式设置）
+    #[serde(default)]
+    pub tag_ids: Vec<String>,
 }

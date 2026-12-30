@@ -87,6 +87,10 @@
           "page_size": {
             "type": "number",
             "description": "每页条数 1–100，默认 20"
+          },
+          "archived": {
+            "type": "number",
+            "description": "归档过滤：0 普通列表（默认），1 已归档列表"
           }
         },
         "additionalProperties": false
@@ -446,6 +450,279 @@
         "readOnlyHint": false
       },
       "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:update_dialogue"
+    },
+    {
+      "name": "tag_list",
+      "ffi_symbol": "post_tag_list",
+      "title": "会话标签列表",
+      "description": "列出全部会话标签（含关联对话数量 dialogue_count）；请求体可省略。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:tag_list"
+    },
+    {
+      "name": "tag_create",
+      "ffi_symbol": "post_tag_create",
+      "title": "创建会话标签",
+      "description": "创建会话标签；同名标签已存在时返回已有标签（幂等）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "标签名称（必填，≤ 24 字符）"
+          },
+          "color": {
+            "type": "string",
+            "description": "标签颜色（可选，如 #2563eb）"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:tag_create"
+    },
+    {
+      "name": "tag_update",
+      "ffi_symbol": "post_tag_update",
+      "title": "更新会话标签",
+      "description": "更新标签名称 / 颜色；未提供的字段保持不变。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "标签 id（必填）"
+          },
+          "name": {
+            "type": "string",
+            "description": "新名称（可选）"
+          },
+          "color": {
+            "type": "string",
+            "description": "新颜色（可选）"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:tag_update"
+    },
+    {
+      "name": "tag_delete",
+      "ffi_symbol": "post_tag_delete",
+      "title": "删除会话标签",
+      "description": "删除标签并清理所有对话关联。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "标签 id（必填）"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:tag_delete"
+    },
+    {
+      "name": "dialogue_tag_list",
+      "ffi_symbol": "post_dialogue_tag_list",
+      "title": "查询对话标签",
+      "description": "传 dialogue_id 返回该对话的标签；不传返回全部对话-标签关联（dialogue_id / tag_id / name / color）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dialogue_id": {
+            "type": "string",
+            "description": "对话 id（可选）"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:dialogue_tag_list"
+    },
+    {
+      "name": "dialogue_tag_set",
+      "ffi_symbol": "post_dialogue_tag_set",
+      "title": "设置对话标签",
+      "description": "覆盖设置对话的标签集合：tag_ids 为最终保留的标签，不存在的 tag_id 忽略。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dialogue_id": {
+            "type": "string",
+            "description": "对话 id（必填）"
+          },
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "最终保留的标签 id 列表"
+          }
+        },
+        "required": [
+          "dialogue_id",
+          "tag_ids"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码（成功时一般为 200，部分库为 0，以库约定为准）"
+          },
+          "data": {
+            "description": "响应数据"
+          },
+          "msg": {
+            "type": "string",
+            "description": "success 或错误描述"
+          }
+        },
+        "required": [
+          "code",
+          "data",
+          "msg"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "uuid": "69b786e9-19d9-4fe0-b868-048726e1e5b8:dialogue_tag_set"
     }
   ]
 }

@@ -29,6 +29,7 @@ pub extern "C" fn patch_dialogue(json_in: *const c_char, json_out: *mut c_char) 
             keyword: None,
             page: None,
             page_size: None,
+            archived: None,
         }
     } else {
         match serde_json::from_str(body) {
@@ -37,7 +38,8 @@ pub extern "C" fn patch_dialogue(json_in: *const c_char, json_out: *mut c_char) 
         }
     };
 
-    match dialogue::query_dialogue(req.keyword.as_deref(), req.page, req.page_size) {
+    let archived = req.archived.unwrap_or(0) != 0;
+    match dialogue::query_dialogue(req.keyword.as_deref(), archived, req.page, req.page_size) {
         Ok(data) => write_success(json_out, "success", data),
         Err(e) => write_error(json_out, 400302, &format!("list dialogue failed: {:#}", e)),
     }

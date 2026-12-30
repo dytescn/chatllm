@@ -34,18 +34,35 @@ const SCHEMA_SQL: &str = "CREATE TABLE IF NOT EXISTS dialogue (
 /// 旧库补列；仅在建表后列仍不存在时执行。
 const SYSTEM_PROMPT_SQL: &str = "ALTER TABLE dialogue ADD COLUMN system_prompt TEXT;";
 
+/// 会话标签表（`dialogue.db`）：可复用的标签定义。
+const TAG_SCHEMA_SQL: &str = "CREATE TABLE IF NOT EXISTS dialogue_tag (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL UNIQUE,
+        color TEXT NOT NULL DEFAULT '',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );";
+
+/// 对话 - 标签关联表（`dialogue.db`）。
+const TAG_REL_SCHEMA_SQL: &str = "CREATE TABLE IF NOT EXISTS dialogue_tag_rel (
+        dialogue_id TEXT NOT NULL,
+        tag_id TEXT NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (dialogue_id, tag_id)
+    );";
+
 /// 查询列是否存在；`pragma_table_info` 在 SQLite 3.16+ 可用。
 const SYSTEM_PROMPT_EXISTS_SQL: &str =
     "SELECT COUNT(*) AS n FROM pragma_table_info('dialogue') WHERE name = 'system_prompt';";
 
 static SCHEMA_READY: OnceLock<()> = OnceLock::new();
 
-/// 确保 `dialogue` 表存在。
+/// 确保 `dialogue` / `dialogue_tag` / `dialogue_tag_rel` 表存在。
 ///
 /// 安装期的 `setup.json` 可能因宿主没有执行 init（例如缺少 cyctron）而没有运行；
-/// 首次访问时再幂等执行一次建表/补列，保证对话接口不依赖安装器状态。
+/// 首次访问时再幂等执行一次建表/补列，保证对话与标签接口不依赖安装器状态。
 /// 补列前先查 `pragma_table_info`，避免在已有列时产生 `duplicate column` 错误。
-fn ensure_schema() -> Result<()> {
+pub(crate) fn ensure_schema() -> Result<()> {
     if SCHEMA_READY.get().is_some() {
         return Ok(());
     }
@@ -53,6 +70,8 @@ fn ensure_schema() -> Result<()> {
     if !system_prompt_column_exists()? {
         db_update(DIALOGUE_DB, SYSTEM_PROMPT_SQL).context("补充 dialogue.system_prompt 列失败")?;
     }
+    db_update(DIALOGUE_DB, TAG_SCHEMA_SQL).context("创建 dialogue_tag 表失败")?;
+    db_update(DIALOGUE_DB, TAG_REL_SCHEMA_SQL).context("创建 dialogue_tag_rel 表失败")?;
     let _ = SCHEMA_READY.set(());
     Ok(())
 }
@@ -243,10 +262,18 @@ pub fn system_prompt(id: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-pub fn list_dialogue(page: Option<i64>, page_size: Option<i64>) -> Result<Value> {
-    
+/// 列表过滤条件：普通列表排除归档，归档列表只取已归档；两类都排除隐藏对话。
+fn list_filter(archived: bool) -> &'static str {
+    if archived {
+        "is_archived = 1 AND show_status != 2"
+    } else {
+        "is_archived = 0 AND show_status != 2"
+    }
+}
+
+pub fn list_dialogue(archived: bool, page: Option<i64>, page_size: Option<i64>) -> Result<Value> {
     let page = dialogue_page(page, page_size);
-    let where_clause = "is_archived = 0 AND show_status != 2";
+    let where_clause = list_filter(archived);
     let total = query_total(where_clause)?;
     let rows = db_query(
         DIALOGUE_DB,
@@ -261,18 +288,22 @@ pub fn list_dialogue(page: Option<i64>, page_size: Option<i64>) -> Result<Value>
     Ok(page_result(list, &page, total))
 }
 
-pub fn search_dialogue(keyword: &str, page: Option<i64>, page_size: Option<i64>) -> Result<Value> {
-    
+pub fn search_dialogue(
+    keyword: &str,
+    archived: bool,
+    page: Option<i64>,
+    page_size: Option<i64>,
+) -> Result<Value> {
     let page = dialogue_page(page, page_size);
     let needle = keyword.trim();
     if needle.is_empty() {
-        return list_dialogue(Some(page.page), Some(page.page_size));
+        return list_dialogue(archived, Some(page.page), Some(page.page_size));
     }
 
     let needle = esc(needle);
     let where_clause = format!(
-        "is_archived = 0 AND show_status != 2
-         AND instr(lower(title), lower({})) > 0",
+        "{} AND instr(lower(title), lower({})) > 0",
+        list_filter(archived),
         needle
     );
     let total = query_total(&where_clause)?;
@@ -348,16 +379,16 @@ pub fn delete_dialogue(id: &str) -> Result<()> {
     Ok(())
 }
 
-/// 列表查询：`keyword` 非空时按标题搜索，否则返回普通列表。
+/// 列表查询：`keyword` 非空时按标题搜索，否则返回普通列表；`archived` 为真时列出归档会话。
 pub fn query_dialogue(
     keyword: Option<&str>,
+    archived: bool,
     page: Option<i64>,
     page_size: Option<i64>,
 ) -> Result<Value> {
-    
     match keyword.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(keyword) => search_dialogue(keyword, page, page_size),
-        None => list_dialogue(page, page_size),
+        Some(keyword) => search_dialogue(keyword, archived, page, page_size),
+        None => list_dialogue(archived, page, page_size),
     }
 }
 

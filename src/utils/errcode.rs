@@ -9,6 +9,8 @@ pub enum ChatError {
     Load(String),
     Append(String),
     Plugin(String),
+    /// 标签操作校验失败（名称非法 / 标签不存在等）。
+    Tag(String),
 }
 
 impl ChatError {
@@ -19,6 +21,7 @@ impl ChatError {
             ChatError::Load(_) => 400303,
             ChatError::Append(_) => 400301,
             ChatError::Plugin(_) => 400304,
+            ChatError::Tag(_) => 400305,
         };
         
         code
@@ -31,6 +34,7 @@ impl ChatError {
             ChatError::Load(e) => format!("load dialogue failed: {}", e),
             ChatError::Append(e) => format!("append user message failed: {}", e),
             ChatError::Plugin(e) => format!("plugin call failed: {}", e),
+            ChatError::Tag(e) => format!("tag operation failed: {}", e),
         };
         
         message
